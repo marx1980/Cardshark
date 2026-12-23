@@ -93,7 +93,7 @@ const AI = (() => {
   }
   // Trešeta: follow suit, take tricks with an ace in them, feed partner, otherwise lowest card
   function tAverage(st, seat) {
-    const legal = E.tLegal(st, seat); if (legal.length === 1) return legal[0];
+    const legal = E.tSane(st, seat, E.tLegal(st, seat)); if (legal.length === 1) return legal[0];
     const cheap = cs => minBy(cs, c => E.tThirds(c) * 10 + E.tStr(c));
     if (!st.trick.length) {
       for (const c of legal) if (c.r === '3' && legal.some(x => x.s === c.s && x.r === '2')) return c;
@@ -252,6 +252,7 @@ const AI = (() => {
   function pro(g, st, seat, opts = {}) {
     let legal = opts.legal || legalOf(g, st, seat);
     if (g === 'h' && !opts.noSane) legal = hSane(st, seat, legal);
+    if (g === 't') legal = E.tSane(st, seat, legal);
     if (legal.length === 1) return legal[0];
     const n = opts.samples || SAMPLES[g];
     // optional per-seat models: imagine each other seat playing like its real level
