@@ -359,6 +359,10 @@ table.stats td b{display:inline-block;min-width:1.4em;font-size:15px}
 .hc.talon{filter:brightness(.8)}
 @media (hover:hover) and (pointer:fine){.hand.live .hc:not(.off):not(.sel):hover{transform:translateY(-8%)}}
 .hc{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+/* Tressette: the hand as a fan, each card turned by --a about a point --fr below its bottom edge (see handFan) */
+.hand.fanned .hc{transform-origin:50% calc(100% + var(--fr));transform:rotate(var(--a))}
+.hand.fanned .hc.sel{transform:rotate(var(--a)) translateY(-22%)}
+@media (hover:hover) and (pointer:fine){.hand.fanned.live .hc:not(.off):not(.sel):hover{transform:rotate(var(--a)) translateY(-8%)}}
 .online-new .seat,.online-new #stock{display:none!important}
 /* other game screens, sideways: see landSplit() */
 .lmain,.lside{display:contents}
@@ -10954,6 +10958,15 @@ function renderBar() {
     $('#scoreChip').innerHTML = `<span class="k">${t.mine}</span><b>${G.myPts || 0}</b>`;
   }
 }
+// a hand held as a fan: every card turns about one point below the hand, each 4° more than the one before.
+// The arc through the cards' top corners keeps the gap of a flat row, and the outer corners may reach into the side margin.
+function handFan(el, W, n, cw, ratio) {
+  const ch = cw * ratio, da = 4 * Math.PI / 180, am = da * (n - 1) / 2;
+  const box = el.getBoundingClientRect(), side = Math.max(0, Math.min(10, box.left - 6, innerWidth - box.right - 6));
+  const top = n > 1 ? Math.min((W / 2 + side - cw / 2 * Math.cos(am)) / Math.sin(am), cw * 1.04 / da) : 4 * ch;
+  const r = Math.max(ch, top - ch), lift = r * (1 - Math.cos(am)) + cw / 2 * Math.sin(am);
+  return { r, lift, h: lift + ch, a: i => (i - (n - 1) / 2) * da };
+}
 function renderHand() {
   if (netMulti()) { renderNetHand(); return; }
   const el = $('#hand'); if (!G || !G.hands) { el.innerHTML = ''; return; }
@@ -10967,23 +10980,29 @@ function renderHand() {
     return G.game === 'b' ? b.st - a.st : G.game === 't' ? E.tStr(b) - E.tStr(a) : E.hStr(b, tr) - E.hStr(a, tr);
   });
   const n = cards.length + (showTalon ? 2 : 0);
-  const W = el.clientWidth || 360;
-  let cw = Math.min(96, W / (1 + Math.max(0, n - 1) * 0.58));
+  const W = el.clientWidth || 360, ratio = Cards.ratio(deckOf(G.game));
+  // Tressette: ten cards held as a fan curving upwards, 10% larger (never past the size a short hand already has)
+  const fan = G.game === 't';
+  let cw = Math.min(96, W / (1 + Math.max(0, n - 1) * 0.58) * (fan ? 1.1 : 1));
   // sideways phone: the hand shares the right column with the turn line, so its height is what limits the cards
   if (matchMedia('(orientation:landscape) and (max-height:540px)').matches) {
     const tb = $('#table').getBoundingClientRect(), used = $('#table .bar').offsetHeight + $('#action').offsetHeight + 24;
-    cw = Math.min(cw, Math.max(40, (tb.height - used) / Cards.ratio(deckOf(G.game))));
+    const room = Math.max(40 * ratio, tb.height - used), tall = fan ? handFan(el, W, n, cw, ratio).h : cw * ratio;
+    if (tall > room) cw *= room / tall;
   }
   const step = n > 1 ? Math.min(cw * 1.04, (W - cw) / (n - 1)) : 0;
   const total = cw + step * (n - 1);
   const x0 = (W - total) / 2;
+  const fa = fan ? handFan(el, W, n, cw, ratio) : null;
+  el.classList.toggle('fanned', !!fa);
   el.style.setProperty('--cw', cw + 'px');
-  el.style.height = (cw * Cards.ratio(deckOf(G.game)) + 6) + 'px';
+  el.style.height = (fa ? fa.h : cw * ratio) + 6 + 'px';
+  const pos = i => fa ? `left:${(W - cw) / 2}px;bottom:${fa.lift}px;--fr:${fa.r}px;--a:${fa.a(i)}rad` : `left:${x0 + i * step}px`;
   const legal = pending ? pending.legal : null;
   el.classList.toggle('live', !!pending);
   let html = cards.map((c, i) => {
     const off = legal && !legal.has(c.id);
-    return `<button class="hc${off ? ' off' : ''}${sel === c.id ? ' sel' : ''}${hintId === c.id ? ' hint' : ''}" data-id="${c.id}" style="left:${x0 + i * step}px" aria-label="${c.id}" ${off ? 'aria-disabled="true"' : ''}>${face(G.game, c)}</button>`;
+    return `<button class="hc${off ? ' off' : ''}${sel === c.id ? ' sel' : ''}${hintId === c.id ? ' hint' : ''}" data-id="${c.id}" style="${pos(i)}" aria-label="${c.id}" ${off ? 'aria-disabled="true"' : ''}>${face(G.game, c)}</button>`;
   }).join('');
   $('#bHint').hidden = !(pending && !G.online && G.phase !== 'bid');
   if (showTalon) for (let i = 0; i < 2; i++) html += `<div class="hc talon" style="left:${x0 + (cards.length + i) * step}px">${Cards.back('h')}</div>`;
