@@ -9713,7 +9713,7 @@ function pickBotNames(levels, humanInitials = [['T', 'Y']]) {
   return out;
 }
 // score-column labels: pairs/head-to-head use Us/Them, three players use their names
-const sideLabels = () => G.teams > 2 ? G.seats.map(s => name(s)) : [L().we, L().they];
+const sideLabels = () => G.teams > 2 ? G.seats.map(s => s === 0 ? L().names[0] : name(s)) : [L().we, L().they];   // seat 0 is always you (online too)
 const team = s => E.teamOf(G, s);
 
 // ================= HOME =================
@@ -10214,7 +10214,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v123</p>
+    <p class="muted credit">v124</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
@@ -11911,17 +11911,23 @@ async function handleNet(m) {
     case 'collect':
       if (G.game === 'h' && ev.winner === 0) { NET.myPts += G.lastTrick.pts + (G.trickNo === 8 ? 10 : 0); G.myPts = NET.myPts; }
       { const keep = G; G = prev; if (ev.trumpTo !== undefined && ev.trumpTo >= 0) hideStockPile(); await collectTrick(ev.winner); if (ev.trumpTo !== undefined && ev.trumpTo >= 0 && keep.trumpCard) await trumpPickup(ev.trumpTo, keep.trumpCard); G = keep; }
-      renderAll(); break;
+      renderAll();
+      // Trešeta for two: the card the other player drew is shown to you
+      { const theirs = G.game === 't' && Array.isArray(ev.shown) ? ev.shown.find(d => d.seat !== 0 && d.card) : null;
+        if (theirs) bubble(theirs.seat, `${t.drew}<span class="svgc mini-card">${face('t', theirs.card)}</span>`, false, 1500); }
+      break;
     case 'handEnd': case 'matchEnd': {
       const over = ev.k === 'matchEnd';
       renderBar();   // the score in the top bar moves together with the result sheet
       if (over && S.netTable) { S.netTable = null; save(); }
       let hand = '';
       if (G.game === 'b' && !over) {
-        const pts = ev.pts, verdict = ev.team < 0 ? t.handDraw : ev.team === 0 ? t.handWon : t.handLost;
-        hand = `<h3>${verdict}</h3><div class="big">${pts.map((p, i) => `<div>${p}<small>${i ? t.they : t.we}</small></div>`).join('<span class="sep">:</span>')}</div>
-          ${ev.over ? bTable(G.wins.map((_, i) => i ? t.they : t.we)) : ''}
-          <div class="tally">${G.wins.map((w, i) => `<div><span class="muted">${i ? t.they : t.we}</span><b class="marks">${'|'.repeat(w) || '–'}</b></div>`).join('')}<div><span class="muted">${t.matchTo}</span><b>${+G.opts.target}</b></div></div>`;
+        // three, or four each for themselves: every side is a player, shown by name
+        const pts = ev.pts, labels = sideLabels(), solo = G.teams > 2;
+        const verdict = ev.team < 0 ? (solo ? t.handTie : t.handDraw) : ev.team === 0 ? t.handWon : solo ? t.handWonBy(esc(labels[ev.team])) : t.handLost;
+        hand = `<h3>${verdict}</h3><div class="big">${pts.map((p, i) => `<div>${p}<small>${esc(labels[i])}</small></div>`).join('<span class="sep">:</span>')}</div>
+          ${ev.over ? bTable(labels) : ''}
+          <div class="tally">${G.wins.map((w, i) => `<div><span class="muted">${esc(labels[i])}</span><b class="marks">${'|'.repeat(w) || '–'}</b></div>`).join('')}<div><span class="muted">${t.matchTo}</span><b>${+G.opts.target}</b></div></div>`;
       } else if (G.game === 'h' && !over) {
         hand = scoreSheetHTML(G.rows[G.rows.length - 1], -1).replace(/<div class="btns">[\s\S]*$/, '');
       } else if (G.game === 't' && !over) {

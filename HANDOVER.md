@@ -178,3 +178,10 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 - **Thirds**: `fracPts(x)` (top of the ENGINE script) prints Trešeta points as `2/3`, `1 1/3`; used by the last-trick sheet and the Trešeta hint margins (now rounded to thirds).
 - **Dealer**: offline Briškula/Trešeta/Bela pick a random first dealer (every other game and the server already did); the deal then passes to the next player each hand.
 - Testing tip: the main UI is inside an IIFE, so for Playwright tests make a throwaway copy of `index.html` that adds `window.__T = { matchResultFx, startGame, ... }` before the final `})();`.
+
+## v124 — Online fixes: free-for-all Briškula, Trešeta draws
+- Briškula for 3, or 4 each for themselves (`server/src/runner.js` `briskulaHand`): the side with the most points takes the hand (a tie at the top gives it to nobody) and the match goes to the side with the most hands won, for any number of sides. Before, only sides 0 and 1 were compared.
+- Ratings (`server/src/worker.js` `finish`): free-for-all Briškula groups the winner against the rest, and now passes the winner as group 0. Before, a win by side 1 credited the losers, and a win by side 2 or 3 credited nobody.
+- The app's online hand result for those formats names every player (`sideLabels()`, seat 0 is "You"/"Ti") and says who took the hand, as offline does.
+- Trešeta for two: the server's `collect` event carries `shown: [{ seat, card }]` (the cards drawn from the stock, public by the rules; `rotEvent` rotates the seats) and pauses 800 ms; the app shows the other player's card in a "Drew" bubble, as offline.
+- Tested: 300 bot matches per Briškula format through `Runner` (every side now wins hands and matches), the rating path through `Table.finish` + `Registry`, and full online games in headless Chromium against `wrangler dev` on localhost (3-player and 4-solo Briškula hand sheets in English and Croatian, Trešeta draw bubbles on every draw).

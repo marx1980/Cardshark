@@ -24,6 +24,7 @@ function rotEvent(ev, me, st) {
   const n = st.n || 4, rotate = s => ((s - me) % n + n) % n;
   const rotateArray = a => Array.isArray(a) ? Array.from({ length: a.length }, (_, k) => a[(me + k) % a.length]) : a;
   for (const k of ['seat', 'winner', 'by', 'trumpTo']) if (typeof r[k] === 'number' && r[k] >= 0) r[k] = rotate(r[k]);
+  if (Array.isArray(r.shown)) r.shown = r.shown.map(d => ({ ...d, seat: rotate(d.seat) }));
   const swap = ['p', 'r', 'l'].includes(st.game) ? false : (st.seats.length === 2 ? me === 2 : me % 2 === 1);
   if (typeof r.team === 'number' && r.team >= 0) {
     if (st.teams > 2) r.team = (r.team - st.seats.indexOf(me) + st.teams) % st.teams;
@@ -367,8 +368,10 @@ class Runner {
         const r = finish();
         const lastDraw = r.draws && r.draws[r.draws.length - 1];
         const tk = tc && st.stock.length === 0 && lastDraw && lastDraw.card.id === tc.id ? lastDraw : null;
-        this.emit({ k: 'collect', winner: r.winner, draws: r.draws ? r.draws.length : 0, ...(tk ? { trumpTo: tk.seat } : {}) });
-        await this.io.sleep(tk ? 3600 : 450);
+        // Trešeta for two: each card drawn from the stock is shown to the other player
+        const shown = this.game === 't' && r.draws && r.draws.length ? r.draws.map(d => ({ seat: d.seat, card: d.card })) : null;
+        this.emit({ k: 'collect', winner: r.winner, draws: r.draws ? r.draws.length : 0, ...(tk ? { trumpTo: tk.seat } : {}), ...(shown ? { shown } : {}) });
+        await this.io.sleep(tk ? 3600 : shown ? 800 : 450);
       }
     }
     this.turn = null;
@@ -383,12 +386,13 @@ class Runner {
       this.emit({ k: 'play', seat: s, card });
       return done;
     }, () => E.bFinishTrick(st), () => E.bHandOver(st));
-    const pts = E.bPoints(st);
-    let team = -1;
-    if (pts[0] !== pts[1]) { team = pts[0] > pts[1] ? 0 : 1; st.wins[team]++; }
+    // two, three or four sides: the most points takes the hand; a tie at the top gives it to nobody
+    const pts = E.bPoints(st), top = Math.max(...pts);
+    const team = pts.filter(p => p === top).length === 1 ? pts.indexOf(top) : -1;
+    if (team >= 0) st.wins[team]++;
     st.history.push(pts);
     const over = st.wins.some(w => w >= st.opts.target);
-    const mw = over ? (st.wins[0] > st.wins[1] ? 0 : 1) : -1;
+    const mw = over ? st.wins.indexOf(Math.max(...st.wins)) : -1;
     this.emit({ k: 'handEnd', pts, team, over });
     return { matchWinner: mw };
   }
