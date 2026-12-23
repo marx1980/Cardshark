@@ -406,9 +406,11 @@ class Runner {
     }
     await this.playTrick(async s => {
       const lead = st.trick.length === 0;
-      const sigs = st.opts.signals ? (lead ? ['kucam', 'strisco'] : ['volo', 'strisco']) : [];
+      // signals go to a partner, so only four players use them
+      const signals = st.opts.signals && st.seats.length === 4;
+      const sigs = signals ? (lead ? ['kucam', 'strisco'] : ['volo', 'strisco']) : [];
       const a = await this.decide(s, 'play', E.tLegal(st, s), { sigs });
-      const sig = st.opts.signals ? (a.sig || null) : null;
+      const sig = signals ? (a.sig || null) : null;
       const done = E.tPlay(st, s, a.card, sig);
       this.emit({ k: 'play', seat: s, card: a.card, sig });
       return done;
