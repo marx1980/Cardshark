@@ -69,6 +69,7 @@ const PrefUI = (() => {
       <div class="brauc prauc" id="prAuc" hidden></div><div class="propen" id="prOpen" hidden></div>
       <div class="brboard"><div class="brseats" id="prSeats"></div><div class="brtrick" id="prTrick"></div></div>
       <div class="tbstatus" id="prStatus"></div><div class="brbox" id="prBox"></div><div class="brhand" id="prHand"></div>`;
+    landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#prHome').onclick = leave; $('#prRules').onclick = () => api.showRules(rulesKey()); $('#prLast').onclick = lastTrickSheet; $('#prSet').onclick = () => api.showOpts('f');
     $('#prHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) handTap(el.dataset.id); };
     $('#prBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
@@ -122,6 +123,8 @@ const PrefUI = (() => {
   }
 
   // ---------------------------------------------------------------- drawing
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     { const s = root && root.querySelector('#prSet'); if (s) s.style.display = mode === 'net' ? 'none' : ''; }
     { const l = root && root.querySelector('#prLast'); if (l) l.style.display = api.S['last_f'] === false ? 'none' : ''; }
@@ -157,7 +160,7 @@ const PrefUI = (() => {
       au.innerHTML = `<div class="brgrid prgrid">${[1, 2, 0].map(s => `<b class="${s === 0 ? 'me' : ''}">${s === 0 ? t.you : esc(nameOf(s))}</b>`).join('')}${[1, 2, 0].map(s => `<span>${s in last ? (last[s] === null ? t.pass : (sm[s] ? '= ' : '') + bidH(last[s])) : ''}</span>`).join('')}</div>`; au.hidden = false;
     } else au.hidden = true;
     // my hand
-    const hand = $('#prHand'), mh = v.hand, W = root.clientWidth || 360, k = mh.length;
+    const hand = $('#prHand'), mh = v.hand, W = hand.clientWidth || root.clientWidth || 360, k = mh.length;
     const cw = Math.max(30, Math.min(60, Math.floor((W - 16) / (1 + 0.55 * Math.max(0, k - 1)))));
     hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
     const total = cw + Math.max(0, k - 1) * cw * 0.55, left = (W - total) / 2, play = myReq && myReq.kind === 'play';

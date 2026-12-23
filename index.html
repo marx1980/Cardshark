@@ -203,17 +203,19 @@ table.stats td b{display:inline-block;min-width:1.4em;font-size:15px}
 /* match result animations (cardshark mark only) */
 #fx{position:fixed;inset:0;z-index:19;overflow:hidden;cursor:pointer;touch-action:manipulation}
 #fx .fxt{position:absolute;left:0;right:0;text-align:center;font-weight:900;letter-spacing:.04em;color:var(--brass,#e8c36a);font-size:clamp(34px,11vw,64px);text-shadow:0 3px 0 rgba(0,0,0,.55),0 0 22px rgba(0,0,0,.6);pointer-events:none}
-#fx .fxwin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2.5vh,22px);pointer-events:none;--s:clamp(62px,21vw,108px)}
+#fx .fxwin{position:absolute;inset:0;border-radius:20px;background:radial-gradient(closest-side,rgba(8,20,16,.62),rgba(8,20,16,.38) 70%,rgba(8,20,16,0));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2.5vh,22px);pointer-events:none;--s:clamp(62px,21vw,108px)}
 #fx .fxwin .fxt{position:static}
-#fx .fxrow{display:grid;grid-template-columns:repeat(3,var(--s));gap:clamp(4px,2vw,16px);align-items:end;justify-items:center}
+#fx .fxrow{display:grid;grid-template-columns:repeat(3,var(--s));gap:calc(var(--s)*.08) calc(var(--s)*.36);align-items:end;justify-items:center}
 #fx .fxs{width:var(--s);height:var(--s);position:relative;animation:fxdance .56s ease-in-out infinite alternate;transform-origin:50% 90%}
 #fx .fxs .fxmark{width:100%;height:100%;display:block;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
 #fx .fxs.big{width:calc(var(--s)*1.2);height:calc(var(--s)*1.2);margin-top:calc(var(--s)*-.1)}
 #fx .fxs.big .mar{position:absolute;width:26%;top:8%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));transform-origin:50% 95%}
 #fx .mar.l{left:-14%;animation:fxshl .18s ease-in-out infinite alternate}
 #fx .mar.r{right:-14%;animation:fxshr .18s ease-in-out infinite alternate}
-#fx .fxs.big .mar{z-index:1}
-#fx .fxarms{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:2}
+#fx .fxs.big .mar{z-index:2}
+#fx .fxs.big .fxmark{position:relative;z-index:1}
+/* the arms sit behind the body, so they grow out of its sides and never cover the face */
+#fx .fxarms{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:0}
 #fx .spark{position:absolute;width:6px;height:6px;border-radius:50%;pointer-events:none}
 #fx .fxlose{position:absolute;inset:0;pointer-events:none}
 #fx .fxlose .fxt{top:38%}
@@ -356,6 +358,24 @@ table.stats td b{display:inline-block;min-width:1.4em;font-size:15px}
 @media (hover:hover) and (pointer:fine){.hand.live .hc:not(.off):not(.sel):hover{transform:translateY(-8%)}}
 .hc{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .online-new .seat,.online-new #stock{display:none!important}
+/* other game screens, sideways: see landSplit() */
+.lmain,.lside{display:contents}
+@media (orientation:landscape) and (max-height:540px){
+  .lsplit:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(250px,40%);grid-template-rows:auto minmax(0,1fr);column-gap:10px;padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px))}
+  .lsplit>header{grid-column:1/-1}
+  .lsplit>.lmain{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
+  .lsplit>.lside{display:flex;flex-direction:column;justify-content:center;min-height:0;min-width:0;overflow-y:auto;padding-bottom:6px}
+}
+/* phone turned sideways: the felt on the left at full height, the turn line and the hand on the right */
+@media (orientation:landscape) and (max-height:540px){
+  #table{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,40%);grid-template-rows:auto auto minmax(0,1fr);column-gap:12px;padding-bottom:6px;box-sizing:border-box}
+  #table>.bar{grid-column:1/3;grid-row:1;padding-block:4px 4px}
+  #table>.felt{grid-column:1;grid-row:2/4;border-width:5px;border-radius:20px}
+  #table>.action{grid-column:2;grid-row:2;min-height:44px;padding-block:2px}
+  #table>.hand{grid-column:2;grid-row:3;align-self:center;margin-bottom:0}
+  #table .msg{font-size:17px}
+  #table .bid{gap:8px}#table .bid button{min-height:40px;padding:6px 8px;font-size:14px}
+}
 .net-board{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:7px;max-width:80%;z-index:1}
 .net-board .net-cards{display:flex;gap:4px;justify-content:center;align-items:center}
 .net-board .svgc{width:clamp(30px,9vw,54px);filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
@@ -777,6 +797,20 @@ button.upile{cursor:pointer}
 <div id="overlay"></div>
 
 <script>// ===================== ENGINE (pure game logic + AI) =====================
+// a game screen in two groups: the table (left) and the player's own area (right) when the phone is sideways;
+// upright, both groups are display:contents, so the screen lays out exactly as before
+function landSplit(root, side) {
+  const main = document.createElement('div'), mine = document.createElement('div');
+  main.className = 'lmain'; mine.className = 'lside';
+  for (const el of [...root.children]) { if (el.tagName === 'HEADER') continue; (el.matches(side) ? mine : main).appendChild(el); }
+  root.append(main, mine); root.classList.add('lsplit');
+}
+// points in thirds (Trešeta) shown as 2/3 or 1 1/3, never 0.666…
+function fracPts(x) {
+  const n = Math.round(x * 3), neg = n < 0, a = Math.abs(n), w = Math.floor(a / 3), r = a % 3;
+  const s = r ? (w ? `${w} ${r}/3` : `${r}/3`) : String(w);
+  return neg ? '−' + s : s;
+}
 const Engine = (() => {
   const shuffle = (a, rng = Math.random) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // dealing can use its own random source, so simulations can replay identical decks for two versions of a player
@@ -3210,6 +3244,7 @@ const UnoUI = (() => {
       </div></div>
       <div class="uact" id="uAct"></div>
       <div class="uhand" id="uHand"></div>`;
+    landSplit(root, '.uact,.uhand');
     startVoice();
     $('#uHome').onclick = leave;
     $('#uRules').onclick = () => api.showOpts('u');
@@ -3266,6 +3301,8 @@ const UnoUI = (() => {
     const k = 0.2 * (parseFloat(getComputedStyle(root).getPropertyValue('--pw')) || $('#uDisc').offsetWidth || 90);
     return { x: dx / d * k, y: dy / d * k, r: (h % 17) - 8 };
   }
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     if (!st || !root) return;
     const t = T();
@@ -4144,6 +4181,7 @@ const PokerUI = (() => {
       <div class="ptable" id="pTable"><div class="pfelt"></div><div class="pboard" id="pBoard"></div><div class="ppot" id="pPot"></div><div id="pSeats"></div></div>
       <div class="pme" id="pMe"></div>
       <div class="pact" id="pAct"></div>`;
+    landSplit(root, '.pme,.pact');
     $('#pHome').onclick = leave;
     $('#pRules').onclick = () => api.showOpts('p');
     $('#pHelp').onclick = () => api.showRules('p');
@@ -4159,6 +4197,8 @@ const PokerUI = (() => {
     const lab = ({ fold: t.fold, check: t.check, call: t.call, raise: t.raise, bet: t.bet, allin: t.allin, sb: t.sb, bb: t.bb })[l.a] || '';
     return lab + (l.amt && l.a !== 'fold' && l.a !== 'check' ? ' ' + fmt(l.amt) : '');
   };
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     if (!st || !root) return;
     const t = T(), [sb, bb] = P.BLINDS[st.level];
@@ -4860,6 +4900,7 @@ const RemiUI = (() => {
       <div class="rpiles"><button class="rpile" id="rStock"></button><button class="rpile" id="rDisc"></button><div class="rstage" id="rStage"></div></div>
       <div class="ract" id="rAct"></div>
       <div class="rhand" id="rHand"></div>`;
+    landSplit(root, '.rpiles,.ract,.rhand');
     $('#rHome').onclick = leave;
     $('#rOpts').onclick = () => api.showOpts('r');
     $('#rHelp').onclick = () => api.showRules('r');
@@ -4878,6 +4919,8 @@ const RemiUI = (() => {
     4: [[13, 0], [37, 0], [63, 0], [87, 0]],
     5: [[12, 0], [31, 0], [50, 0], [69, 0], [88, 0]]
   };
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     if (!st || !root) return;
     const t = T();
@@ -5415,6 +5458,7 @@ const TablicUI = (() => {
       <button class="ib" id="tbSet" aria-label="${api.L().settings}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
       <div class="tbboard"><div class="tbopps" id="tbOpps"></div><div class="tbtable" id="tbTable"></div><div class="tbinfo" id="tbInfo"></div></div>
       <div class="tbstatus" id="tbStatus"></div><div class="tbact" id="tbAct"></div><div class="tbhand" id="tbHand"></div>`;
+    landSplit(root, '.tbstatus,.tbact,.tbhand');
     $('#tbHome').onclick = leave;
     $('#tbOpts').onclick = () => api.showRules('a');
     $('#tbLast').onclick = lastCapSheet;
@@ -5451,6 +5495,8 @@ const TablicUI = (() => {
   }
 
   // ---------------------------------------------------------------- drawing
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     { const s = root && root.querySelector('#tbSet'); if (s) s.style.display = mode === 'net' ? 'none' : ''; }
     { const l = root && root.querySelector('#tbLast'); if (l) l.style.display = api.S['last_a'] === false ? 'none' : ''; }
@@ -5476,7 +5522,7 @@ const TablicUI = (() => {
     tb.innerHTML = v.table.map(c => cardH(c, selT.has(c.id) ? 'sel' : '')).join('') || '<span class="tbempty"></span>';
     $('#tbInfo').innerHTML = `<span id="tbStock">${t.stock} <b>${v.stock}</b></span><span id="tbMyPile">${t.pile} <b>${v.piles[0] || 0}</b></span>`;
     // my hand
-    const hand = $('#tbHand'), W = root.clientWidth || 360, k = v.hand.length;
+    const hand = $('#tbHand'), W = hand.clientWidth || root.clientWidth || 360, k = v.hand.length;
     const cw = Math.max(40, Math.min(64, Math.floor((W - 16) / (1 + 0.62 * Math.max(0, k - 1)))));
     hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 18px)`;
     const total = cw + (k - 1) * cw * 0.62, left = (W - total) / 2;
@@ -6212,6 +6258,7 @@ const BridgeUI = (() => {
       <div class="brdummy" id="brDummy" hidden></div>
       <div class="brboard"><div class="brseats" id="brSeats"></div><div class="brtrick" id="brTrick"></div></div>
       <div class="tbstatus" id="brStatus"></div><div class="brbox" id="brBox"></div><div class="brhand" id="brHand"></div>`;
+    landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#brHome').onclick = leave; $('#brRules').onclick = () => api.showRules('c'); $('#brLast').onclick = lastTrickSheet; $('#brSet').onclick = () => api.showOpts('c'); $('#brScore').onclick = scoreSheet;
     $('#brHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) playTap(el.dataset.id, 0); };
     $('#brDummy').onclick = e => { const el = e.target.closest('.tbc'); if (el) playTap(el.dataset.id, cur.dummy); };
@@ -6252,6 +6299,8 @@ const BridgeUI = (() => {
   }
 
   // ---------------------------------------------------------------- drawing
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     { const s = root && root.querySelector('#brSet'); if (s) s.style.display = mode === 'net' ? 'none' : ''; }
     { const l = root && root.querySelector('#brLast'); if (l) l.style.display = api.S['last_c'] === false ? 'none' : ''; }
@@ -6297,7 +6346,7 @@ const BridgeUI = (() => {
       au.innerHTML = `<div class="brgrid">${order.map(s => `<b class="${s === 0 ? 'me' : ''}">${s === 0 ? t.you : esc(nameOf(s))}</b>`).join('')}${cells.map(c => `<span>${c || ''}</span>`).join('')}</div>`; au.hidden = false;
     } else au.hidden = true;
     // my hand
-    const hand = $('#brHand'), mh = v.hands[0] || [], W2 = root.clientWidth || 360, k2 = mh.length;
+    const hand = $('#brHand'), mh = v.hands[0] || [], W2 = hand.clientWidth || root.clientWidth || 360, k2 = mh.length;
     const cw2 = Math.max(34, Math.min(62, Math.floor((W2 - 16) / (1 + 0.55 * Math.max(0, k2 - 1)))));
     hand.style.setProperty('--cw', cw2 + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
     const total2 = cw2 + (k2 - 1) * cw2 * 0.55, left2 = (W2 - total2) / 2, mineP = myReq && myReq.kind === 'play' && (myReq.for === undefined || myReq.for === 0);
@@ -6810,6 +6859,7 @@ const GinUI = (() => {
       <button class="ib" id="gnSet" aria-label="${api.L().settings}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
       <div class="gnboard"><div class="gnopp" id="gnOpp"></div><div class="gnpiles"><div class="gnpile" id="gnStock"></div><div class="gnpile" id="gnDisc"></div></div><div class="tbinfo" id="gnInfo"></div></div>
       <div class="tbstatus" id="gnStatus"></div><div class="tbact" id="gnAct"></div><div class="tbhand" id="gnHand"></div>`;
+    landSplit(root, '.tbstatus,.tbact,.tbhand');
     $('#gnHome').onclick = leave;
     $('#gnHelp').onclick = () => api.showRules('g');
     $('#gnSet').onclick = () => api.showOpts('r');
@@ -6848,6 +6898,8 @@ const GinUI = (() => {
 
   // ---------------------------------------------------------------- drawing
   const rectOf = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     { const s = root && root.querySelector('#gnSet'); if (s) s.style.display = mode === 'net' ? 'none' : ''; }
     if (!cur || !root) return;
@@ -6865,7 +6917,7 @@ const GinUI = (() => {
     const dp = $('#gnDisc'); dp.className = `gnpile${mine && !v.noTake ? ' act' : ''}${v.phase === 'offer' && myReq ? ' act' : ''}`;
     const dl = v.discard.slice(); dp.innerHTML = dl.map((c, i) => `<div class="gnc" style="--o:${i - (dl.length - 1)}" data-id="${c.id}">${face(c)}</div>`).join('') || '<div class="gnempty"></div>';
     // my hand, melds first
-    const hand = $('#gnHand'), W = root.clientWidth || 360, k = v.hand.length;
+    const hand = $('#gnHand'), W = hand.clientWidth || root.clientWidth || 360, k = v.hand.length;
     const A = G.analyze(v.hand), groups = A.melds.map(m => m.slice()); if (A.dead.length) groups.push(A.dead);
     const gap = 10, nG = groups.length;
     const cw = Math.max(36, Math.min(60, Math.floor((W - 12 - gap * Math.max(0, nG - 1)) / (1 + 0.6 * Math.max(0, k - 1)))));
@@ -7974,6 +8026,7 @@ const PrefUI = (() => {
       <div class="brauc prauc" id="prAuc" hidden></div><div class="propen" id="prOpen" hidden></div>
       <div class="brboard"><div class="brseats" id="prSeats"></div><div class="brtrick" id="prTrick"></div></div>
       <div class="tbstatus" id="prStatus"></div><div class="brbox" id="prBox"></div><div class="brhand" id="prHand"></div>`;
+    landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#prHome').onclick = leave; $('#prRules').onclick = () => api.showRules(rulesKey()); $('#prLast').onclick = lastTrickSheet; $('#prSet').onclick = () => api.showOpts('f');
     $('#prHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) handTap(el.dataset.id); };
     $('#prBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
@@ -8027,6 +8080,8 @@ const PrefUI = (() => {
   }
 
   // ---------------------------------------------------------------- drawing
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     { const s = root && root.querySelector('#prSet'); if (s) s.style.display = mode === 'net' ? 'none' : ''; }
     { const l = root && root.querySelector('#prLast'); if (l) l.style.display = api.S['last_f'] === false ? 'none' : ''; }
@@ -8062,7 +8117,7 @@ const PrefUI = (() => {
       au.innerHTML = `<div class="brgrid prgrid">${[1, 2, 0].map(s => `<b class="${s === 0 ? 'me' : ''}">${s === 0 ? t.you : esc(nameOf(s))}</b>`).join('')}${[1, 2, 0].map(s => `<span>${s in last ? (last[s] === null ? t.pass : (sm[s] ? '= ' : '') + bidH(last[s])) : ''}</span>`).join('')}</div>`; au.hidden = false;
     } else au.hidden = true;
     // my hand
-    const hand = $('#prHand'), mh = v.hand, W = root.clientWidth || 360, k = mh.length;
+    const hand = $('#prHand'), mh = v.hand, W = hand.clientWidth || root.clientWidth || 360, k = mh.length;
     const cw = Math.max(30, Math.min(60, Math.floor((W - 16) / (1 + 0.55 * Math.max(0, k - 1)))));
     hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
     const total = cw + Math.max(0, k - 1) * cw * 0.55, left = (W - total) / 2, play = myReq && myReq.kind === 'play';
@@ -8914,6 +8969,7 @@ const UltiUI = (() => {
       <div class="brauc prauc" id="ulAuc" hidden></div><div class="propen" id="ulOpen" hidden></div>
       <div class="brboard"><div class="brseats" id="ulSeats"></div><div class="brtrick" id="ulTrick"></div></div>
       <div class="tbstatus" id="ulStatus"></div><div class="brbox" id="ulBox"></div><div class="brhand" id="ulHand"></div>`;
+    landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#ulHome').onclick = leave; $('#ulRules').onclick = () => api.showRules('i'); $('#ulLast').onclick = lastTrickSheet; $('#ulSet').onclick = () => api.showOpts('i');
     $('#ulHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) handTap(el.dataset.id); };
     $('#ulBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
@@ -8968,6 +9024,8 @@ const UltiUI = (() => {
   }
 
   // ---------------------------------------------------------------- drawing
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     { const s = root && root.querySelector('#ulSet'); if (s) s.style.display = mode === 'net' ? 'none' : ''; }
     { const l = root && root.querySelector('#ulLast'); if (l) l.style.display = api.S['last_i'] === false ? 'none' : ''; }
@@ -8995,7 +9053,7 @@ const UltiUI = (() => {
       const cell = s => { const x = last[s]; return !x ? '' : x.act === 'bid' ? bidTag(x.id) : x.act === 'take' ? t.take : t.pass; };
       au.innerHTML = `<div class="brgrid prgrid">${[1, 2, 0].map(s => `<b class="${s === 0 ? 'me' : ''}">${s === 0 ? t.you : esc(nameOf(s))}</b>`).join('')}${[1, 2, 0].map(s => `<span>${cell(s)}</span>`).join('')}</div>`; au.hidden = false;
     } else au.hidden = true;
-    const hand = $('#ulHand'), mh = v.hand, W = root.clientWidth || 360, k = mh.length;
+    const hand = $('#ulHand'), mh = v.hand, W = hand.clientWidth || root.clientWidth || 360, k = mh.length;
     const cw = Math.max(26, Math.min(60, Math.floor((W - 16) / (1 + 0.55 * Math.max(0, k - 1)))));
     hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
     const total = cw + Math.max(0, k - 1) * cw * 0.55, left = (W - total) / 2, play = myReq && myReq.kind === 'play';
@@ -9287,9 +9345,9 @@ const STR = {
       bank: 'Partnerov štih je siguran — baci mu najjaču u toj boji, tvoja sljedeća postaje najjača.',
       take: n => n ? `Igraš zadnji: najjeftinijom kartom koja nosi uzimaš ${n} ${hrBod(n)}.` : 'Igraš zadnji: najjeftinija karta koja nosi štih.',
       cantWin: 'Nijedna tvoja karta ne nosi ovaj štih — daj najmanje.',
-      search: (n, d) => `Najbolja nakon ${n} simuliranih podjela, ${String(d).replace('.', ',')} ${Number.isInteger(d) ? hrBod(d) : 'boda'} ispred sljedeće.`,
+      search: (n, d) => `Najbolja nakon ${n} simuliranih podjela, ${fracPts(d)} ${Number.isInteger(d) ? hrBod(d) : 'boda'} ispred sljedeće.`,
       close: n => `Najbolja nakon ${n} simuliranih podjela, ali tijesno.`,
-      short: (n, d) => `${n} simuliranih podjela · ${d === null ? 'skoro izjednačeno' : `+${String(d).replace('.', ',')} ${Number.isInteger(d) ? hrBod(d) : 'boda'} ispred sljedeće`}`
+      short: (n, d) => `${n} simuliranih podjela · ${d === null ? 'skoro izjednačeno' : `+${fracPts(d)} ${Number.isInteger(d) ? hrBod(d) : 'boda'} ispred sljedeće`}`
     },
     lastTrick: 'Zadnji štih', lastBtn: 'Gumb za zadnji štih', resumeOpt: 'Nastavi igru', newOpt: 'Nova igra', noLast: 'Još nije odigran nijedan štih.', took: n => `Nosi: ${n}`, pts: 'bodova',
     handWon: 'Dobili ste ruku!', handLost: 'Izgubili ste ruku.', handDraw: 'Neriješeno, 60 : 60.',
@@ -9365,9 +9423,9 @@ const STR = {
       bank: "Your partner's trick is safe — drop your top card of this suit; your next one becomes the highest.",
       take: n => n ? `Last to play: the cheapest card that wins takes ${n} points.` : 'Last to play: the cheapest card that takes the trick.',
       cantWin: 'None of your cards wins this trick — give away the least.',
-      search: (n, d) => `Best in ${n} simulated deals, ${d} ${d === 1 ? 'point' : 'points'} ahead of the next-best card.`,
+      search: (n, d) => `Best in ${n} simulated deals, ${fracPts(d)} ${d === 1 ? 'point' : 'points'} ahead of the next-best card.`,
       close: n => `Best in ${n} simulated deals, but only just.`,
-      short: (n, d) => `${n} simulated deals · ${d === null ? 'nearly a tie' : `+${d} ${d === 1 ? 'point' : 'points'} vs next best`}`
+      short: (n, d) => `${n} simulated deals · ${d === null ? 'nearly a tie' : `+${fracPts(d)} ${d === 1 ? 'point' : 'points'} vs next best`}`
     },
     lastTrick: 'Last trick', lastBtn: 'Last trick button', resumeOpt: 'Continue game', newOpt: 'New game', noLast: 'No trick has been played yet.', took: n => `Taken by: ${n}`, pts: 'points',
     handWon: 'You won the hand!', handLost: 'You lost the hand.', handDraw: 'Draw, 60 : 60.',
@@ -10005,7 +10063,8 @@ function matchResultFx(won, o = {}) {
   document.body.appendChild(fx);
   const timers = []; let done = false, finish;
   const sleepT = ms => new Promise(r => timers.push(setTimeout(r, reduce ? Math.min(ms, 120) : ms)));
-  const p = new Promise(r => { finish = () => { if (done) return; done = true; timers.forEach(clearTimeout); fx.remove(); r(); }; });
+  // a tap skips the animation: the cards the shark was to swallow go too, so they never sit over the result sheet
+  const p = new Promise(r => { finish = () => { if (done) return; done = true; timers.forEach(clearTimeout); fx.remove(); if (!won) (o.cards || []).forEach(el => { if (el && el.style) el.style.visibility = 'hidden'; }); r(); }; });
   fx.onclick = () => finish();
   const run = won ? winFx(fx, t, sleepT, reduce) : loseFx(fx, t, sleepT, reduce, o);
   run.then(finish, e => { console.error("fxerr", e); finish(); });
@@ -10016,6 +10075,14 @@ async function winFx(fx, t, sleepT, reduce) {
   const shark = (big, i) => `<div class="fxs${big ? ' big' : ''}" style="animation-delay:${(i % 3) * -.19}s">${MARK}${big ? MARACA.replace('%S', 'l') + MARACA.replace('%S', 'r') + ARMS : ''}</div>`;
   w.innerHTML = `<div class="fxt">${t.youWon}</div><div class="fxrow">${[0, 1, 2, 3, 4, 5].map(i => shark(i === 4, i)).join('')}</div>`;
   fx.appendChild(w);
+  // dance on the felt when a game table is showing, sized so all six sharks and the title stay inside it
+  const felt = [...document.querySelectorAll('#felt, .utable, .ptable, .rboard, .tbboard, .brboard, .gnboard')].map(e => e.getBoundingClientRect()).find(r => r.width > 160 && r.height > 200);
+  const box = felt || { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  Object.assign(w.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px', right: 'auto', bottom: 'auto' });
+  const title = Math.min(64, Math.max(34, innerWidth * .11));
+  const s = Math.max(44, Math.min(108, box.width * .24, (box.height - title - 40) / 3));
+  w.style.setProperty('--s', s + 'px');
+  w.firstChild.style.fontSize = Math.min(title, box.width / 6.5) + 'px';
   if (reduce) { await sleepT(1800); return; }
   w.firstChild.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 600, easing: 'ease-out' });
   const cols = ['#e8c36a', '#e23a34', '#fbf6ea', '#7fb0d6', '#8fd6a0'];
@@ -10125,7 +10192,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v68</p>
+    <p class="muted credit">v122</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
@@ -10236,7 +10303,7 @@ function showLastTrick() {
   if (!G || !G.lastTrick) { openSheet(`<h3>${t.lastTrick}</h3><p>${t.noLast}</p><div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => v.querySelector('#sx').onclick = closeSheet); return; }
   const lt = G.lastTrick;
   const wIdx = G.game === 'b' ? E.bWinnerIdx(lt.trick, G.trump) : G.game === 't' ? E.tWinnerIdx(lt.trick) : E.hWinnerIdx(lt.trick, G.trump);
-  openSheet(`<h3>${t.lastTrick}</h3><p class="muted">${t.took(esc(name(lt.winner)))} · ${lt.pts} ${t.pts}</p>
+  openSheet(`<h3>${t.lastTrick}</h3><p class="muted">${t.took(esc(name(lt.winner)))} · ${fracPts(lt.pts)} ${t.pts}</p>
     <div class="trickview">${lt.trick.map((x, i) => `<figure class="${i === wIdx ? 'w' : ''}">${cardHTML(G.game, x.card)}<figcaption>${esc(name(x.seat))}</figcaption></figure>`).join('')}</div>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => { v.querySelector('#sx').onclick = closeSheet; v.onclick = e => { if (e.target === v) closeSheet(); }; });
 }
@@ -10877,7 +10944,12 @@ function renderHand() {
   });
   const n = cards.length + (showTalon ? 2 : 0);
   const W = el.clientWidth || 360;
-  const cw = Math.min(96, W / (1 + Math.max(0, n - 1) * 0.58));
+  let cw = Math.min(96, W / (1 + Math.max(0, n - 1) * 0.58));
+  // sideways phone: the hand shares the right column with the turn line, so its height is what limits the cards
+  if (matchMedia('(orientation:landscape) and (max-height:540px)').matches) {
+    const tb = $('#table').getBoundingClientRect(), used = $('#table .bar').offsetHeight + $('#action').offsetHeight + 24;
+    cw = Math.min(cw, Math.max(40, (tb.height - used) / Cards.ratio(deckOf(G.game))));
+  }
   const step = n > 1 ? Math.min(cw * 1.04, (W - cw) / (n - 1)) : 0;
   const total = cw + step * (n - 1);
   const x0 = (W - total) / 2;
@@ -11027,7 +11099,7 @@ function hintWhy(card, legal, res) {
   if (res.means) {
     const m = res.means, i = res.legal.findIndex(c => c.id === card.id);
     const gap = Math.max(0, m[i] - Math.max(...m.filter((_, j) => j !== i)));
-    const d = g === 't' ? Math.round(gap * 10) / 10 : Math.round(gap);
+    const d = g === 't' ? Math.round(gap * 3) / 3 : Math.round(gap);
     const tie = gap < HINT_CLOSE_MARGIN[g];
     sim = rule ? t.short(res.n, tie ? null : d) : tie ? t.close(res.n) : t.search(res.n, d);
   }
@@ -11127,6 +11199,8 @@ function startGame(game, resume) {
   if (game === 'b') { G = E.bNew({ ...B_MODES[S.bMode], target: S.bTarget, reveal: S.bMode === 'p4' && S.bReveal }); }
   else if (game === 't') { G = E.tNew({ players: S.tMode, target: S.tTarget, akuze: S.tAkuze, longNap: S.tLongNap, thirdsToLast: S.tThirdsLast, signals: S.tSignals, clockwise: S.tClockwise }); }
   else { G = E.hNew({ target: S.hTarget }); }
+  // the first dealer is random; every hand then passes the deal to the next player
+  G.dealer = G.seats[Math.floor(Math.random() * G.seats.length)];
   G.turn = null;
   G.lv = { partner: S[game + 'Partner'], opp: S[game + 'Level'] };
   { const lv = {}; for (const x of G.seats) if (x !== 0) lv[x] = lvOf(x); G.names = { 0: L().names[0], ...pickBotNames(lv) }; }
@@ -11198,7 +11272,7 @@ async function briskulaMatch(my, cont) {
     const head = over ? (G.wins[0] === Math.max(...G.wins) ? t().matchWon : t().matchLost) : verdict;
     const sheetB = `<h3>${head}</h3>
       <div class="big">${pts.map((p, i) => `<div>${p}<small>${esc(labels[i])}</small></div>`).join('<span class="sep">:</span>')}</div>
-      ${over ? `<p class="verdict">${verdict}</p>` : ''}
+      ${over ? `<p class="verdict">${verdict}</p>${bTable(labels)}` : ''}
       <div class="tally">${G.wins.map((w, i) => `<div><span class="muted">${esc(labels[i])}</span><b class="marks">${marks(w)}</b></div>`).join('')}<div><span class="muted">${t().matchTo}</span><b>${+G.opts.target}</b></div></div>
       <div class="btns">${over ? `<button class="sec" data-go="home">${t().home}</button><button class="pri" data-go="again">${t().again}</button>` : `<button class="pri" data-go="next">${t().next}</button>`}</div>`;
     if (over) { const won = G.wins[0] === Math.max(...G.wins); recordMatch(won); await statsThenFx(sheetB, won, won ? null : finalTrickCards); check(my); }
@@ -11391,6 +11465,15 @@ function showSignals() {
     mySig = mySig === b.dataset.sig ? null : b.dataset.sig;
     $('#action').querySelectorAll('.sig').forEach(x => x.setAttribute('aria-pressed', x.dataset.sig === mySig));
   });
+}
+// Briškula: every hand of the match, points per side, the hand's winner in bold, hands won at the bottom
+function bTable(labels) {
+  const rows = (G.history || []).map((p, i) => {
+    const top = Math.max(...p), solo = p.filter(x => x === top).length === 1;
+    return `<tr><td class="n">${i + 1}</td>${p.map(x => `<td>${solo && x === top ? `<b>${x}</b>` : x}</td>`).join('')}</tr>`;
+  }).join('');
+  return `<div class="pisw"><table class="pis"><thead><tr><th></th>${labels.map(l => `<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>${rows}
+    <tr class="tot"><td></td>${G.wins.map(w => `<td>${w}</td>`).join('')}</tr></tbody></table></div>`;
 }
 function tTable() {
   const t = L();
@@ -11809,11 +11892,13 @@ async function handleNet(m) {
       renderAll(); break;
     case 'handEnd': case 'matchEnd': {
       const over = ev.k === 'matchEnd';
+      renderBar();   // the score in the top bar moves together with the result sheet
       if (over && S.netTable) { S.netTable = null; save(); }
       let hand = '';
       if (G.game === 'b' && !over) {
         const pts = ev.pts, verdict = ev.team < 0 ? t.handDraw : ev.team === 0 ? t.handWon : t.handLost;
         hand = `<h3>${verdict}</h3><div class="big">${pts.map((p, i) => `<div>${p}<small>${i ? t.they : t.we}</small></div>`).join('<span class="sep">:</span>')}</div>
+          ${ev.over ? bTable(G.wins.map((_, i) => i ? t.they : t.we)) : ''}
           <div class="tally">${G.wins.map((w, i) => `<div><span class="muted">${i ? t.they : t.we}</span><b class="marks">${'|'.repeat(w) || '–'}</b></div>`).join('')}<div><span class="muted">${t.matchTo}</span><b>${+G.opts.target}</b></div></div>`;
       } else if (G.game === 'h' && !over) {
         hand = scoreSheetHTML(G.rows[G.rows.length - 1], -1).replace(/<div class="btns">[\s\S]*$/, '');

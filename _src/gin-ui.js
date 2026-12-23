@@ -34,6 +34,7 @@ const GinUI = (() => {
       <button class="ib" id="gnSet" aria-label="${api.L().settings}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
       <div class="gnboard"><div class="gnopp" id="gnOpp"></div><div class="gnpiles"><div class="gnpile" id="gnStock"></div><div class="gnpile" id="gnDisc"></div></div><div class="tbinfo" id="gnInfo"></div></div>
       <div class="tbstatus" id="gnStatus"></div><div class="tbact" id="gnAct"></div><div class="tbhand" id="gnHand"></div>`;
+    landSplit(root, '.tbstatus,.tbact,.tbhand');
     $('#gnHome').onclick = leave;
     $('#gnHelp').onclick = () => api.showRules('g');
     $('#gnSet').onclick = () => api.showOpts('r');
@@ -72,6 +73,8 @@ const GinUI = (() => {
 
   // ---------------------------------------------------------------- drawing
   const rectOf = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     { const s = root && root.querySelector('#gnSet'); if (s) s.style.display = mode === 'net' ? 'none' : ''; }
     if (!cur || !root) return;
@@ -89,7 +92,7 @@ const GinUI = (() => {
     const dp = $('#gnDisc'); dp.className = `gnpile${mine && !v.noTake ? ' act' : ''}${v.phase === 'offer' && myReq ? ' act' : ''}`;
     const dl = v.discard.slice(); dp.innerHTML = dl.map((c, i) => `<div class="gnc" style="--o:${i - (dl.length - 1)}" data-id="${c.id}">${face(c)}</div>`).join('') || '<div class="gnempty"></div>';
     // my hand, melds first
-    const hand = $('#gnHand'), W = root.clientWidth || 360, k = v.hand.length;
+    const hand = $('#gnHand'), W = hand.clientWidth || root.clientWidth || 360, k = v.hand.length;
     const A = G.analyze(v.hand), groups = A.melds.map(m => m.slice()); if (A.dead.length) groups.push(A.dead);
     const gap = 10, nG = groups.length;
     const cw = Math.max(36, Math.min(60, Math.floor((W - 12 - gap * Math.max(0, nG - 1)) / (1 + 0.6 * Math.max(0, k - 1)))));

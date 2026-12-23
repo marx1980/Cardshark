@@ -166,3 +166,11 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 
 ## v120 — Solitaire zoom: four columns, snapped windows
 - `ZOOM` is computed in `layout()` so four columns fit (`W / (4·cw + 3·gap + 2·pad)`, ≈1.73 on a 390px phone). Double-tap zoom (`zoomAt`) snaps to a window of four whole columns around the tapped column (start = clamp(round(col−1.5), 0, 3)): left tap → columns 1–4, right → 4–7, middle → the four around it; always from the top. The Zoom button still keeps the last view.
+
+## v122 – sideways phones, match-end fixes, random dealer
+- **Landscape**: `manifest.webmanifest` orientation is `any`. On a sideways phone (`(orientation:landscape) and (max-height:540px)`) the Briškula/Trešeta/Bela table is a grid: bar across the top, felt on the left, turn line and hand on the right (`renderHand` caps the card width by the column height). Every other game screen calls `landSplit(root, sideSelector)` right after building its markup: it wraps the table part in `.lmain` and the player's own part in `.lside`; upright both are `display:contents`, so portrait is unchanged. Each module now re-renders on `resize`, so turning the phone mid-game works.
+- **Win animation** (`winFx`): drawn inside the felt/board rect (sized to fit), with a soft backdrop; the maraca shark's arms sit behind its body, so they no longer cover its face. Skipping the loss animation hides the final-trick cards.
+- **Match end**: Briškula's match sheet (offline and online) now has the per-hand table (`bTable`). Online, the top-bar score is redrawn on `handEnd`/`matchEnd`, so it matches the result sheet.
+- **Thirds**: `fracPts(x)` (top of the ENGINE script) prints Trešeta points as `2/3`, `1 1/3`; used by the last-trick sheet and the Trešeta hint margins (now rounded to thirds).
+- **Dealer**: offline Briškula/Trešeta/Bela pick a random first dealer (every other game and the server already did); the deal then passes to the next player each hand.
+- Testing tip: the main UI is inside an IIFE, so for Playwright tests make a throwaway copy of `index.html` that adds `window.__T = { matchResultFx, startGame, ... }` before the final `})();`.
