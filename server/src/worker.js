@@ -21,6 +21,7 @@ const TIER = {
   f: { novice: 1000, average: 1100, pro: 1200, cardshark: 1280 },
   i: { novice: 1000, average: 1100, pro: 1200, cardshark: 1280 },
 };
+const PAUSE_ASK_MS = 30000;    // how long the others have to answer a request to pause
 let TURN_MS = 30000;          // time to play before the bot takes the turn (env TURN_MS overrides, for testing)
 const STALE_MS = 30 * 60e3;   // waiting tables disappear after 30 minutes
 
@@ -209,6 +210,8 @@ export class Table {
     this.away = new Set();       // seats whose player timed out (bot plays until they act again)
     this.levels = {};            // seat -> bot level
     this.nextVotes = null; this.runner = null; this.ratings = {};
+    this.gate = null;            // set while the match is paused: { p: Promise, open() }
+    this.pauseReq = null;        // a pause someone asked for: { by, need: [seats], yes: Set, timer, deadline }
   }
   lobby() { return this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')); }
   registry() { return this.env.REGISTRY.get(this.env.REGISTRY.idFromName('registry')); }
@@ -258,7 +261,13 @@ export class Table {
       if (i.status === 'playing' && seat >= 0 && this.runner) {
         const view = this.runner.snapshot(seat);
         if (view) this.sendWs(ws, { t: 'state', view, names: this.namesFor(seat) });
-        const a = this.asks.get(seat); if (a) this.sendWs(ws, { t: 'ask', req: a.req, ms: Math.max(0, a.deadline - Date.now()) });
+        const a = this.asks.get(seat); if (a && !this.gate) this.sendWs(ws, { t: 'ask', req: a.req, ms: Math.max(0, a.deadline - Date.now()) });
+        if (this.gate) this.sendWs(ws, { t: 'pause', state: 'paused', by: this.pauseName(i.paused && i.paused.by) });
+        else if (this.pauseReq) {
+          const r = this.pauseReq, ms = Math.max(0, r.deadline - Date.now());
+          if (r.by === seat) this.sendWs(ws, { t: 'pause', state: 'asking', n: r.yes.size, of: r.need.length, ms });
+          else if (r.need.includes(seat) && !r.yes.has(seat)) this.sendWs(ws, { t: 'pause', state: 'ask', by: this.pauseName(r.by), ms });
+        }
       }
       return;
     }
@@ -275,6 +284,11 @@ export class Table {
     if (m.a === 'stand' && i.status === 'waiting' && seat >= 0) { i.seats[seat] = null; await this.announce(); return; }
     if (m.a === 'start' && i.status === 'waiting' && pid === i.host && seat >= 0) { await this.start(); return; }
     if (seat < 0) return;
+    if (m.a === 'pause') { await this.askPause(seat, ws); return; }
+    if (m.a === 'pauseVote') { await this.pauseVote(seat, m.yes === true); return; }
+    if (m.a === 'pauseCancel') { if (this.pauseReq && this.pauseReq.by === seat) this.endPauseReq('cancelled', seat); return; }
+    if (m.a === 'resume') { await this.unpause(seat); return; }
+    if (m.a === 'move' && this.gate) return;   // paused: nobody moves until it is resumed
     if (m.a === 'move') { if (this.away.delete(seat)) this.pushBots(); const a = this.asks.get(seat); if (a) { clearTimeout(a.timer); this.asks.delete(seat); a.resolve(m); } return; }
     if (m.a === 'back') { this.away.delete(seat); this.pushBots(); return; }
     if (m.a === 'next' && this.nextVotes) { this.nextVotes.add(seat); this.checkNext(); return; }
@@ -292,7 +306,70 @@ export class Table {
     if (i.status === 'playing' && seat >= 0) { const a = this.asks.get(seat); if (a) { clearTimeout(a.timer); this.asks.delete(seat); a.resolve(null); } this.pushBots(); }
     if (i.status === 'over' && this.againVotes && this.againVotes.size) await this.checkAgain();
     if (this.nextVotes) this.checkNext();
+    if (this.pauseReq) await this.checkPause();
   }
+
+  // ---- pause: a player asks, every other human still at the table agrees, and the match waits until someone resumes it
+  pauseName(seat) { const s = this.info.seats[seat]; return s && !s.bot ? s.name || '' : ''; }
+  // the humans who must agree: connected, and not left to a bot because they stopped answering
+  pauseVoters(except) { return this.humanSeats().filter(s => s !== except && this.socks.has(this.info.seats[s].pid) && !this.away.has(s)); }
+  async askPause(seat, ws) {
+    if (this.info.status !== 'playing' || !this.runner || this.gate || this.pauseReq) return;
+    const now = Date.now(); if (ws.pauseAt && now - ws.pauseAt < 15000) return;   // no stream of popups for the others
+    ws.pauseAt = now;
+    const need = this.pauseVoters(seat);
+    if (!need.length) { await this.pause(seat); return; }
+    const ms = PAUSE_ASK_MS;
+    this.pauseReq = { by: seat, need, yes: new Set(), deadline: now + ms, timer: setTimeout(() => this.endPauseReq('timeout', -1), ms) };
+    for (const s of need) this.sendSeat(s, { t: 'pause', state: 'ask', by: this.pauseName(seat), ms });
+    this.sendSeat(seat, { t: 'pause', state: 'asking', n: 0, of: need.length, ms });
+  }
+  async pauseVote(seat, yes) {
+    const r = this.pauseReq; if (!r || !r.need.includes(seat)) return;
+    if (!yes) { this.endPauseReq('declined', seat); return; }
+    r.yes.add(seat); await this.checkPause();
+  }
+  async checkPause() {
+    const r = this.pauseReq; if (!r) return;
+    if (!this.humanSeats().includes(r.by) || !this.socks.has(this.info.seats[r.by].pid)) { this.endPauseReq('cancelled', r.by); return; }
+    r.need = r.need.filter(s => this.socks.has(this.info.seats[s].pid));   // someone who left cannot answer
+    if (r.need.every(s => r.yes.has(s))) { clearTimeout(r.timer); this.pauseReq = null; await this.pause(r.by); return; }
+    this.sendSeat(r.by, { t: 'pause', state: 'asking', n: r.yes.size, of: r.need.length, ms: Math.max(0, r.deadline - Date.now()) });
+  }
+  endPauseReq(why, seat) {
+    const r = this.pauseReq; if (!r) return;
+    clearTimeout(r.timer); this.pauseReq = null;
+    const msg = { t: 'pause', state: why, by: seat >= 0 ? this.pauseName(seat) : '' };
+    for (const s of [r.by, ...r.need]) this.sendSeat(s, msg);
+  }
+  // stop the clock: turn timers keep the time that was left, and the runner waits at its next step
+  async pause(by) {
+    if (this.gate || this.info.status !== 'playing') return;
+    let open; const p = new Promise(r => { open = r; });
+    this.gate = { p, open };
+    const now = Date.now();
+    for (const a of this.asks.values()) { clearTimeout(a.timer); a.left = Math.max(0, a.deadline - now); }
+    if (this.nextVotes) { clearTimeout(this.nextTimer); this.nextLeft = Math.max(0, this.nextDeadline - now); }
+    this.info.paused = { by }; await this.save();
+    const msg = { t: 'pause', state: 'paused', by: this.pauseName(by) };
+    for (const s of this.humanSeats()) this.sendSeat(s, msg);
+  }
+  async unpause(seat) {
+    if (!this.gate) return;
+    const g = this.gate; this.gate = null; this.info.paused = null;
+    const now = Date.now();
+    // everyone gets a fair moment to look at the table again before a turn can run out
+    for (const [s, a] of this.asks) {
+      const ms = Math.max(a.left || 0, 10000); a.deadline = now + ms; a.timer = setTimeout(a.fire, ms);
+      this.sendSeat(s, { t: 'ask', req: a.req, ms });
+    }
+    if (this.nextVotes) { const ms = Math.max(this.nextLeft || 0, 5000); this.nextDeadline = now + ms; this.nextTimer = setTimeout(() => this.doneNext(), ms); }
+    await this.save();
+    const msg = { t: 'pause', state: 'resumed', by: this.pauseName(seat) };
+    for (const s of this.humanSeats()) this.sendSeat(s, msg);
+    g.open();
+  }
+  async hold() { while (this.gate) await this.gate.p; }
   // a finished table plays again, same seats and options, once every connected player has asked for it
   async checkAgain() {
     const i = this.info; if (!this.againVotes) return;
@@ -349,13 +426,15 @@ export class Table {
   makeIo() {
     const i = this.info;
     return {
-      sleep, send: (seat, msg) => this.sendSeat(seat, { ...msg, names: undefined }),
+      // every step of a match goes through sleep, ask or waitNext: a pause holds the match at the next one
+      sleep: async ms => { await sleep(ms); await this.hold(); },
+      send: (seat, msg) => this.sendSeat(seat, { ...msg, names: undefined }),
       isHuman: seat => !!(i.seats[seat] && i.seats[seat].pid),
       level: seat => this.levels[seat],
       name: seat => i.seats[seat] && i.seats[seat].name,
-      ask: (seat, req) => this.ask(seat, req),
-      askQuick: (seat, req, ms) => this.askQuick(seat, req, ms),
-      waitNext: ms => this.waitNext(ms),
+      ask: async (seat, req) => { await this.hold(); return this.ask(seat, req); },
+      askQuick: async (seat, req, ms) => { await this.hold(); return this.askQuick(seat, req, ms); },
+      waitNext: async ms => { await this.waitNext(ms); await this.hold(); },
       save: data => this.state.storage.put('game', data),
     };
   }
@@ -367,6 +446,7 @@ export class Table {
       const i = this.info, saved = await this.state.storage.get('game');
       if (!saved) { i.status = 'done'; await this.save(); return; }
       this.levels = i.levels || {};
+      if (i.paused && !this.gate) { let open; const p = new Promise(r => { open = r; }); this.gate = { p, open }; }   // it was paused when the server went away
       this.runner = new Runner(i.game, i.opts, this.makeIo(), saved);
       this.runner.run().then(w => this.finish(w)).catch(e => this.crashed(e));
     })().finally(() => { this.resuming = null; });
@@ -380,8 +460,9 @@ export class Table {
     const ms = this.turnMs();
     return new Promise(resolve => {
       const deadline = Date.now() + ms;
-      const timer = setTimeout(() => { this.asks.delete(seat); this.away.add(seat); this.sendSeat(seat, { t: 'away' }); this.pushBots(); resolve(null); }, ms);
-      this.asks.set(seat, { resolve, timer, req, deadline });
+      const fire = () => { this.asks.delete(seat); this.away.add(seat); this.sendSeat(seat, { t: 'away' }); this.pushBots(); resolve(null); };
+      const timer = setTimeout(fire, ms);
+      this.asks.set(seat, { resolve, timer, req, deadline, fire });
       this.sendWs(ws, { t: 'ask', req, ms });
     });
   }
@@ -390,8 +471,9 @@ export class Table {
     if (!ws || this.away.has(seat)) return Promise.resolve(null);
     return new Promise(resolve => {
       const deadline = Date.now() + ms;
-      const timer = setTimeout(() => { this.asks.delete(seat); resolve(null); }, ms);
-      this.asks.set(seat, { resolve, timer, req, deadline });
+      const fire = () => { this.asks.delete(seat); resolve(null); };
+      const timer = setTimeout(fire, ms);
+      this.asks.set(seat, { resolve, timer, req, deadline, fire });
       this.sendWs(ws, { t: 'ask', req, ms });
     });
   }
@@ -432,6 +514,7 @@ export class Table {
     let changes = {};
     if (this.humanSeats().length) changes = await (await this.registry().fetch('https://do/result', { method: 'POST', body: JSON.stringify({ game: g, teams, winner }) })).json();
     for (const s of this.humanSeats()) this.sendSeat(s, { t: 'rating', change: changes[i.seats[s].pid] || null });
+    if (this.pauseReq) this.endPauseReq('cancelled', -1);
     i.status = 'over'; this.againVotes = new Set(); await this.save(); await this.state.storage.delete('game');
     await this.lobby().fetch('https://do/remove', { method: 'POST', body: JSON.stringify({ id: i.id }) });
   }
