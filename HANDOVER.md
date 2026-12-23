@@ -166,3 +166,10 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 
 ## v120 — Solitaire zoom: four columns, snapped windows
 - `ZOOM` is computed in `layout()` so four columns fit (`W / (4·cw + 3·gap + 2·pad)`, ≈1.73 on a 390px phone). Double-tap zoom (`zoomAt`) snaps to a window of four whole columns around the tapped column (start = clamp(round(col−1.5), 0, 3)): left tap → columns 1–4, right → 4–7, middle → the four around it; always from the top. The Zoom button still keeps the last view.
+
+## v123 — Online fixes: free-for-all Briškula, Trešeta draws
+- Briškula for 3, or 4 each for themselves (`server/src/runner.js` `briskulaHand`): the side with the most points takes the hand (a tie at the top gives it to nobody) and the match goes to the side with the most hands won, for any number of sides. Before, only sides 0 and 1 were compared.
+- Ratings (`server/src/worker.js` `finish`): free-for-all Briškula groups the winner against the rest, and now passes the winner as group 0. Before, a win by side 1 credited the losers, and a win by side 2 or 3 credited nobody.
+- The app's online hand result for those formats names every player (`sideLabels()`, seat 0 is "You"/"Ti") and says who took the hand, as offline does.
+- Trešeta for two: the server's `collect` event carries `shown: [{ seat, card }]` (the cards drawn from the stock, public by the rules; `rotEvent` rotates the seats) and pauses 800 ms; the app shows the other player's card in a "Drew" bubble, as offline.
+- Tested: 300 bot matches per Briškula format through `Runner` (every side now wins hands and matches), the rating path through `Table.finish` + `Registry`, and full online games in headless Chromium against `wrangler dev` on localhost (3-player and 4-solo Briškula hand sheets in English and Croatian, Trešeta draw bubbles on every draw).

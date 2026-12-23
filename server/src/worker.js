@@ -422,8 +422,10 @@ export class Table {
     } else if (i.game === 'a') {
       groups = [[0, 2], [1, 3]];
     } else if (i.game === 'b' && (i.opts.solo || i.opts.players === 3)) {
+      // each for themselves: the winner against the rest, so the winner is the first group
       const winnerSeat = this.runner.st.seats[winner];
       groups = [[winnerSeat], active.filter(s => s !== winnerSeat)];
+      winner = 0;
     } else if ((i.game === 'b' || i.game === 't') && i.opts.players === 2) groups = [[0], [2]];
     else groups = [[0, 2], [1, 3]];
     const teams = groups.map(team => team.map(s => i.seats[s].pid ? { pid: i.seats[s].pid, name: i.seats[s].name } : { r: TIER[g][this.levels[s]] }));
