@@ -188,3 +188,7 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 
 ## v125 — Trešeta signals only with four players online
 - The server (`tresetaHand`) offers and records Knock/Slide/Last-card only when four play; the app also ignores a signal in a two-player game. Offline already did both.
+
+## v129 — Trešeta: keep master cards when out of the led suit
+- `tSane` (both copies): when a bot can't follow suit it never discards a master card (a 3, or a 2/ace whose higher cards are all played or in its hand) if it has any other card. `Engine.setTDiscard(false)` turns it off for simulations.
+- Before: Cardshark threw a master in 18% of such discards. Head to head, rule on vs off: Cardshark 10,029 vs 9,514 points (1,500 hands), Pro 13,348 vs 12,802 (2,000 hands).
