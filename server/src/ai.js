@@ -253,6 +253,8 @@ const AI = (() => {
     let legal = opts.legal || legalOf(g, st, seat);
     if (g === 'h' && !opts.noSane) legal = hSane(st, seat, legal);
     if (g === 't') legal = E.tSane(st, seat, legal);
+    // Briškula: early in the game don't open with a plain ace or three (a trump takes it); tested neutral-to-better (+2 points of win rate)
+    if (g === 'b' && !st.trick.length && st.stock.length >= 8) { const keep = legal.filter(c => c.s === st.trump || c.p < 10); if (keep.length) legal = keep; }
     if (legal.length === 1) return legal[0];
     const n = opts.samples || SAMPLES[g];
     // optional per-seat models: imagine each other seat playing like its real level

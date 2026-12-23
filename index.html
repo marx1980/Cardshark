@@ -198,12 +198,19 @@ table.stats td b{display:inline-block;min-width:1.4em;font-size:15px}
 .scard.pick{outline:3px solid #fff;outline-offset:1px}
 .scard.hint,.slot.hint{outline:3px solid var(--brass);outline-offset:1px;border-radius:calc(var(--scw)*0.06)}
 .sfoot{display:flex;justify-content:space-around;gap:4px;padding:6px 8px 10px;flex:none}
+@media (orientation:landscape) and (max-height:540px){
+  #sol:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+  #sol>.sbar{grid-column:1/-1;padding-block:4px 2px}
+  #sol>.sboard{grid-column:1;grid-row:2;max-width:none;height:100%}
+  #sol>.sfoot{grid-column:2;grid-row:2;flex-direction:column;justify-content:center;padding:2px 4px 6px}
+  #sol .sbtn{min-width:56px;padding:3px 6px}
+}
 .sbtn{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:var(--ink);font:600 12px var(--ui,inherit);padding:4px 10px;cursor:pointer;min-width:64px}
 .sbtn svg{width:24px;height:24px}
 .sbtn:disabled{opacity:.35}
 .sbtn[hidden]{display:none}
 /* match result animations (cardshark mark only) */
-#fx{position:fixed;inset:0;z-index:19;overflow:hidden;cursor:pointer;touch-action:manipulation}
+#fx{position:fixed;inset:0;z-index:80;overflow:hidden;cursor:pointer;touch-action:manipulation}
 #fx .fxt{position:absolute;left:0;right:0;text-align:center;font-weight:900;letter-spacing:.04em;color:var(--brass,#e8c36a);font-size:clamp(34px,11vw,64px);text-shadow:0 3px 0 rgba(0,0,0,.55),0 0 22px rgba(0,0,0,.6);pointer-events:none}
 #fx .fxwin{position:absolute;inset:0;border-radius:20px;background:radial-gradient(closest-side,rgba(8,20,16,.62),rgba(8,20,16,.38) 70%,rgba(8,20,16,0));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2.5vh,22px);pointer-events:none;--s:clamp(62px,21vw,108px)}
 #fx .fxwin .fxt{position:static}
@@ -227,7 +234,9 @@ table.stats td b{display:inline-block;min-width:1.4em;font-size:15px}
 @keyframes fxdance{from{transform:translateY(0) rotate(-9deg)}to{transform:translateY(-12%) rotate(9deg)}}
 @keyframes fxshl{from{transform:rotate(-30deg)}to{transform:rotate(18deg)}}
 @keyframes fxshr{from{transform:rotate(30deg)}to{transform:rotate(-18deg)}}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--sheet);color:var(--sheet-ink);padding:10px 16px;border-radius:12px;font-weight:700;z-index:50;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+/* pop-up notes: near the top under the bar, so they never cover your hand; several at once stack downwards */
+#toasts{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 56px);transform:translateX(-50%);z-index:50;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:max-content;max-width:92vw}
+.toast{background:var(--sheet);color:var(--sheet-ink);padding:10px 16px;border-radius:12px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.4);text-align:center;animation:fade .2s}
 .poster.ph{background:radial-gradient(90% 90% at 50% 18%,#9a2e2b,#43110f)}
 .pfan{position:absolute;left:50%;top:7%;height:62%;width:0}
 .pfan .svgc{position:absolute;bottom:0;height:100%;width:auto;aspect-ratio:auto;left:0;transform-origin:50% 110%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45));
@@ -596,6 +605,17 @@ button.upile{cursor:pointer}
 .plab{font:800 11.5px var(--ui,inherit);background:rgba(255,255,255,.9);color:#1f1a14;border-radius:8px;padding:1px 7px;white-space:nowrap}
 .plab.w{background:var(--brass);color:var(--brass-ink)}
 .pseat.folded{opacity:.45}.pseat.out{opacity:.25}
+@media (orientation:landscape) and (max-height:540px){
+  .ptable .pboard{top:53%;--bw:min(58px,11.5vh,12vw - 42px)}
+  .ptable .ppot{top:calc(53% + min(58px,11.5vh,12vw - 42px) * var(--pr) / 2 + 6px)}
+  .ptable .pfelt{top:8%;bottom:3%}
+  .ptable .pseat{width:80px}
+  .ptable .pseat.el{transform:none;align-items:flex-start;text-align:left}
+  .ptable .pseat.er{transform:translateX(-100%);align-items:flex-end;text-align:right}
+  .ptable .pseat .pcards{--sw:min(28px,7vh)}
+  .ptable .pseat.shown .pcards{--sw:min(36px,9vh)}
+  .ptable .pseat.shown .pcards.n5{--sw:min(30px,7.5vh)}
+}
 .pseat.win .pname{border-color:var(--brass);background:rgba(214,170,74,.3)}
 .pdealer{font-style:normal;display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#fbf7ee;color:#1f1a14;font:900 10px var(--ui,inherit);flex:none}
 .pme{flex:none;padding:0 8px}
@@ -1320,7 +1340,15 @@ const Engine = (() => {
       return keep(c => !exposed(c));
     }
     const w = st.trick[tWinnerIdx(st.trick)], led = st.trick[0].card.s;
-    if (teamOf(st, w.seat) === me) return legal;
+    if (teamOf(st, w.seat) === me) {
+      // partner is winning, but an opponent still to play (not known to be out of the suit) may hold a higher card
+      // of it: an ace dropped on the trick could go to them, so keep it unless it is itself the top card left of the suit
+      const known = id => st.seen.has(id) || hand.some(c => c.id === id);
+      const higherOut = str => T_SEQ.some(r => T_ORDER[r] > str && !known('b' + led + r));
+      const oppsAfter = roundFrom(st, st.leader).slice(pos + 1).filter(s => teamOf(st, s) !== me && !st.void[s][led]);
+      if (!oppsAfter.length || !higherOut(tStr(w.card))) return legal;
+      return keep(c => c.r !== 'A' || (c.s === led && !higherOut(tStr(c))));
+    }
     const beats = c => c.s === led && tStr(c) > tStr(w.card);
     if (pos === st.seats.length - 1 && sum(st.trick, t => tThirds(t.card)) >= 3 && legal.some(beats)) return legal.filter(beats);
     return keep(c => c.r !== 'A' || beats(c));
@@ -2428,9 +2456,9 @@ const Solitaire = (() => {
     const r = $('#sBoard').getBoundingClientRect(), pitch = G.cw + G.gap;
     zoom = ZOOM;
     // show a window of four whole columns around the tapped one: right side -> columns 4-7, left side -> 1-4, middle -> the four around it
-    const col = Math.min(6, Math.max(0, Math.floor((e.clientX - r.left - G.pad) / pitch)));
+    const col = Math.min(6, Math.max(0, Math.floor((e.clientX - r.left - G.x.t(0)) / pitch)));
     const start = Math.min(3, Math.max(0, Math.round(col - 1.5)));
-    panX = start * pitch; panY = 0;   // always start at the top so the top row (and the top of the tapped column) is visible
+    panX = G.x.t(start) - G.pad; panY = 0;   // always start at the top so the top row (and the top of the tapped column) is visible
     applyZoom(true); api.S.solZoom = true; api.save();
   }
   let panDrag = null;
@@ -2455,19 +2483,32 @@ const Solitaire = (() => {
   let G = {};   // geometry
   function layout() {
     const board = $('#sBoard'), W = board.clientWidth, H = board.clientHeight;
-    const pad = 6, gap = Math.max(4, Math.min(10, W * 0.014));
-    const cw = Math.min(96, (W - pad * 2 - gap * 6) / 7), ch = cw * Cards.frRatio(api.S.fDeck);
-    G = { W, H, pad, gap, cw, ch, top: 4, tabY: 4 + ch + Math.max(10, ch * 0.18) };
+    const pad = 6, gap = Math.max(4, Math.min(10, W * 0.014)), ratio = Cards.frRatio(api.S.fDeck), top = 4;
+    let cw = Math.min(96, (W - pad * 2 - gap * 6) / 7), ch = cw * ratio;
+    // a wide, low board (a phone turned sideways): with the stock and foundations in a row above it, the tableau would
+    // have no room, so they go to the sides (stock over waste on one side, foundations two by two on the other)
+    // and the seven tableau columns get the full height
+    const side = H - (top + ch + Math.max(10, ch * 0.18)) - ch < ch * 1.2, g2 = gap * 2;
+    if (side) { cw = Math.min(96, (W - pad * 2 - gap * 7 - g2 * 2) / 10, (H - top - gap - 6) / 2.5 / ratio); ch = cw * ratio; }
+    G = { W, H, pad, gap, cw, ch, top, side, tabY: side ? top : top + ch + Math.max(10, ch * 0.18) };
     root.style.setProperty('--scw', cw + 'px'); root.style.setProperty('--sch', ch + 'px');
     ZOOM = Math.max(1.3, Math.min(2, W / (4 * cw + 3 * gap + 2 * pad))); if (zoom > 1) zoom = ZOOM;
     setTimeout(() => applyZoom(false), 0);
     const left = st && st.opts.left;
-    const colX = i => pad + i * (cw + gap);
-    G.x = { stock: left ? colX(6) : colX(0), waste: left ? colX(4) : colX(1), f: i => left ? colX(i) : colX(3 + i), t: i => colX(i) };
+    if (side) {
+      const x0 = (W - (10 * cw + 7 * gap + 2 * g2)) / 2, pit = cw + gap;
+      const tab0 = x0 + (left ? 2 * cw + gap + g2 : cw + g2), pile = left ? x0 + 9 * cw + 7 * gap + 2 * g2 : x0, f0 = left ? x0 : tab0 + 7 * cw + 6 * gap + g2;
+      G.x = { stock: pile, waste: pile, f: i => f0 + (i % 2) * pit, t: i => tab0 + i * pit };
+      G.y = { stock: top, waste: top + ch + gap, f: i => top + (i >> 1) * (ch + gap) };
+    } else {
+      const colX = i => pad + i * (cw + gap);
+      G.x = { stock: left ? colX(6) : colX(0), waste: left ? colX(4) : colX(1), f: i => left ? colX(i) : colX(3 + i), t: i => colX(i) };
+      G.y = { stock: top, waste: top, f: () => top };
+    }
     for (const el of board.querySelectorAll('.slot')) {
       const k = el.dataset.slot;
       const x = k === 'stock' ? G.x.stock : k === 'waste' ? G.x.waste : k[0] === 'f' ? G.x.f(+k[1]) : G.x.t(+k[1]);
-      const y = k[0] === 't' ? G.tabY : G.top;
+      const y = k[0] === 't' ? G.tabY : k === 'stock' ? G.y.stock : k === 'waste' ? G.y.waste : G.y.f(+k[1]);
       el.style.left = x + 'px'; el.style.top = y + 'px';
     }
   }
@@ -2481,13 +2522,14 @@ const Solitaire = (() => {
   }
   function posOf() {
     const pos = {};
-    st.stock.forEach((c, k) => pos[cid(c)] = { x: G.x.stock, y: G.top, z: k + 1, up: false, pile: 'stock' });
+    st.stock.forEach((c, k) => pos[cid(c)] = { x: G.x.stock, y: G.y.stock, z: k + 1, up: false, pile: 'stock' });
     const wn = st.waste.length, fan = st.opts.draw === 3 ? Math.min(3, wn) : 1;
     st.waste.forEach((c, k) => {
-      const j = k - (wn - fan); const dx = j > 0 ? j * G.cw * 0.3 : 0;
-      pos[cid(c)] = { x: G.x.waste + (st.opts.left ? -dx : dx), y: G.top, z: 100 + k, up: true, pile: 'waste', top: k === wn - 1 };
+      // draw three: the top three fan out sideways, or downwards when the waste sits in a side column
+      const j = k - (wn - fan); const dx = j > 0 && !G.side ? j * G.cw * 0.3 : 0, dy = j > 0 && G.side ? j * G.ch * 0.25 : 0;
+      pos[cid(c)] = { x: G.x.waste + (st.opts.left ? -dx : dx), y: G.y.waste + dy, z: 100 + k, up: true, pile: 'waste', top: k === wn - 1 };
     });
-    st.found.forEach((f, i) => f.forEach((c, k) => pos[cid(c)] = { x: G.x.f(i), y: G.top, z: 200 + k, up: true, pile: 'found', i, top: k === f.length - 1 }));
+    st.found.forEach((f, i) => f.forEach((c, k) => pos[cid(c)] = { x: G.x.f(i), y: G.y.f(i), z: 200 + k, up: true, pile: 'found', i, top: k === f.length - 1 }));
     st.tab.forEach((p, i) => { const off = offsets(p); p.forEach((c, k) => pos[cid(c)] = { x: G.x.t(i), y: G.tabY + off[k], z: 300 + k, up: c.up, pile: 'tab', i, idx: k }); });
     return pos;
   }
@@ -2608,7 +2650,7 @@ const Solitaire = (() => {
     const p0 = POS[d.ids[0]], cx = p0.x + fin.x + G.cw / 2, cy = p0.y + fin.y + G.ch / 2;
     let best = null, bd = Infinity;
     const cands = [];
-    for (let i = 0; i < 4; i++) cands.push({ dst: { pile: 'found', i }, x: G.x.f(i), y: G.top });
+    for (let i = 0; i < 4; i++) cands.push({ dst: { pile: 'found', i }, x: G.x.f(i), y: G.y.f(i) });
     for (let i = 0; i < 7; i++) { const p = st.tab[i]; const off = offsets(p); cands.push({ dst: { pile: 'tab', i }, x: G.x.t(i), y: G.tabY + (p.length ? off[p.length - 1] : 0) }); }
     for (const c of cands) {
       if (!legal(st, d.src, c.dst)) continue;
@@ -3462,18 +3504,27 @@ const UnoUI = (() => {
   // the colour for a wild card is picked just above the hand, so the hand stays in view
   let colorWait = null;
   function askColor() { return new Promise(res => { let timer = 0; colorWait = v => { clearTimeout(timer); res(v); }; renderAct(); if (takeMs()) timer = setTimeout(() => { if (colorWait) { colorWait = null; renderAct(); res(U.bestColor(st, 0)); } }, takeMs()); }); }
+  // a question on a sheet; past the takeover time a bot answers it for you, as it does for your turn
+  function askSheet(html, bind, auto) {
+    return new Promise(res => {
+      let timer = 0, sheet = null, over = false;
+      const done = v => { if (over) return; over = true; clearTimeout(timer); if (sheet && sheet.isConnected) api.closeSheet(); res(v); };
+      api.openSheet(html, v => { sheet = v; bind(v, done); });
+      if (takeMs()) timer = setTimeout(() => done(auto()), takeMs());
+    });
+  }
   function askSwap() {
-    const t = T();
-    return new Promise(res => api.openSheet(`<h3>${t.swap}</h3><div class="btns col">${seatOrder.filter(p => !st.eliminated[p]).map(p => `<button class="sec" data-p="${p}">${esc(nm(p))} · ${st.hands[p].length}</button>`).join('')}</div>`, v => {
-      v.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { api.closeSheet(); res(+b.dataset.p); });
-    }));
+    const t = T(), opps = seatOrder.filter(p => !st.eliminated[p]);
+    const fewest = () => opps.reduce((a, p) => st.hands[p].length < st.hands[a].length ? p : a, opps[0]);
+    return askSheet(`<h3>${t.swap}</h3><div class="btns col">${opps.map(p => `<button class="sec" data-p="${p}">${esc(nm(p))} · ${st.hands[p].length}</button>`).join('')}</div>`,
+      (v, done) => v.querySelectorAll('[data-p]').forEach(b => b.onclick = () => done(+b.dataset.p)), fewest);
   }
   function askChallenge(c) {
     const t = T(), k = c.k === 'color' ? '+?' : '+' + c.k;
-    return new Promise(res => api.openSheet(`<h3>${esc(nm(c.from))} · ${k}</h3><div class="btns"><button class="sec" id="uAcc">${t.take} ${k}</button><button class="pri" id="uCh">${t.challenge}</button></div>`, v => {
-      v.querySelector('#uAcc').onclick = () => { api.closeSheet(); res(false); };
-      v.querySelector('#uCh').onclick = () => { api.closeSheet(); res(true); };
-    }));
+    return askSheet(`<h3>${esc(nm(c.from))} · ${k}</h3><div class="btns"><button class="sec" id="uAcc">${t.take} ${k}</button><button class="pri" id="uCh">${t.challenge}</button></div>`, (v, done) => {
+      v.querySelector('#uAcc').onclick = () => done(false);
+      v.querySelector('#uCh').onclick = () => done(true);
+    }, () => U.botChallenge(st, 0, 'average'));
   }
 
   // ---------------------------------------------------------------- the game
@@ -4196,10 +4247,21 @@ const PokerUI = (() => {
   const SPOTS = {
     1: [[50, 4]],
     2: [[17, 14], [83, 14]],
-    3: [[13, 40], [50, 4], [87, 40]],
-    4: [[13, 52], [22, 10], [78, 10], [87, 52]],
-    5: [[12, 56], [14, 18], [50, 3], [86, 18], [88, 56]]
+    3: [[13, 57], [50, 4], [87, 57]],
+    4: [[13, 57], [22, 10], [78, 10], [87, 57]],
+    5: [[12, 57], [14, 15], [50, 3], [86, 15], [88, 57]]
   };
+  // phone turned sideways: the table is wide and low, so the seats keep to the top edge and to the far left and right
+  // (x 0 / 100: held against that edge, so a long label runs inwards), clear of the five middle cards
+  const SPOTS_SIDE = {
+    1: [[50, 1]],
+    2: [[0, 3], [100, 3]],
+    3: [[0, 50], [50, 1], [100, 50]],
+    4: [[0, 50], [0, 1], [100, 1], [100, 50]],
+    5: [[0, 50], [0, 1], [50, 1], [100, 1], [100, 50]]
+  };
+  const sideways = () => matchMedia('(orientation:landscape) and (max-height:540px)').matches;
+  const spotsFor = n => (sideways() ? SPOTS_SIDE : SPOTS)[Math.min(Math.max(n - 1, 1), 5)];
   function build() {
     root.innerHTML = `<header class="ubar">
       <button class="ib" id="pHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -4239,11 +4301,12 @@ const PokerUI = (() => {
     const potAmt = P.pot(st);
     $('#pPot').innerHTML = potAmt ? `<span class="pchip"></span>${fmt(potAmt)}` : '';
     // opponents
-    const spots = SPOTS[st.n - 1];
+    const spots = spotsFor(st.n);
     const result = st.street === 'show' ? st.result : null;
     $('#pSeats').innerHTML = spots.map(([x, y], k) => {
       const p = k + 1, s = st.seats[p];
       const cls = ['pseat'];
+      if (x === 0) cls.push('el'); else if (x === 100) cls.push('er');
       if (s.out) cls.push('out'); else if (s.folded) cls.push('folded');
       if (st.toAct === p && st.street !== 'show') cls.push('turn');
       if (result && result.won[p] > 0) cls.push('win');
@@ -4406,7 +4469,7 @@ const PokerUI = (() => {
     const m = S.pokerStats[st.variant] = S.pokerStats[st.variant] || {};
     const r = m[levels[1]] = m[levels[1]] || [0, 0]; r[won ? 0 : 1]++; api.save();
   }
-  return { init, start, resume, hasSaved, get state() { return st; } };
+  return { init, start, resume, hasSaved, spotsFor, get state() { return st; } };
 })();
 if (typeof module !== 'undefined') module.exports = PokerUI;
 </script>
@@ -10070,8 +10133,10 @@ function showUnoSheet() {
   });
 }
 function toast(text) {
+  let box = document.getElementById('toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;
-  document.body.appendChild(el); setTimeout(() => el.remove(), 1800);
+  box.appendChild(el); setTimeout(() => el.remove(), 1800);
 }
 
 // ================= MATCH RESULT ANIMATIONS =================
@@ -10090,7 +10155,8 @@ function matchResultFx(won, o = {}) {
   const fx = document.createElement('div'); fx.id = 'fx'; fx.setAttribute('aria-hidden', 'true');
   document.body.appendChild(fx);
   const timers = []; let done = false, finish;
-  const sleepT = ms => new Promise(r => timers.push(setTimeout(r, reduce ? Math.min(ms, 120) : ms)));
+  // reduced motion skips the movement, but the result itself still stays up (hold) as long as the animation would
+  const sleepT = (ms, hold) => new Promise(r => timers.push(setTimeout(r, reduce && !hold ? Math.min(ms, 120) : ms)));
   // a tap skips the animation: the cards the shark was to swallow go too, so they never sit over the result sheet
   const p = new Promise(r => { finish = () => { if (done) return; done = true; timers.forEach(clearTimeout); fx.remove(); if (!won) (o.cards || []).forEach(el => { if (el && el.style) el.style.visibility = 'hidden'; }); r(); }; });
   fx.onclick = () => finish();
@@ -10111,7 +10177,7 @@ async function winFx(fx, t, sleepT, reduce) {
   const s = Math.max(44, Math.min(108, box.width * .24, (box.height - title - 40) / 3));
   w.style.setProperty('--s', s + 'px');
   w.firstChild.style.fontSize = Math.min(title, box.width / 6.5) + 'px';
-  if (reduce) { await sleepT(1800); return; }
+  if (reduce) { await sleepT(6200, true); return; }
   w.firstChild.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 600, easing: 'ease-out' });
   const cols = ['#e8c36a', '#e23a34', '#fbf6ea', '#7fb0d6', '#8fd6a0'];
   const burst = (x, y) => {
@@ -10124,11 +10190,12 @@ async function winFx(fx, t, sleepT, reduce) {
     }
   };
   const W = innerWidth, H = innerHeight;
-  for (let i = 0; i < 9 && fx.isConnected; i++) {
+  // about 6 s in all (13 bursts): half as long again as it first was
+  for (let i = 0; i < 13 && fx.isConnected; i++) {
     burst(W * (.12 + Math.random() * .76), H * (.1 + Math.random() * .3));
     await sleepT(380);
   }
-  await sleepT(700);
+  await sleepT(1250);
 }
 async function loseFx(fx, t, sleepT, reduce, o) {
   const W = innerWidth, H = innerHeight;
@@ -10142,15 +10209,15 @@ async function loseFx(fx, t, sleepT, reduce, o) {
   sk.innerHTML = LOSEMARK;
   const txt = document.createElement('div'); txt.className = 'fxt'; txt.textContent = t.youLost; txt.style.opacity = 0;
   wrap.append(txt, sk); fx.appendChild(wrap);
-  if (reduce) { txt.style.opacity = 1; await sleepT(1800); return; }
+  if (reduce) { txt.style.opacity = 1; await sleepT(6200, true); return; }
   // the shark's mouth (right side of the mark) lines up with the middle of the cards
   const mouthX = sw * .85, mouthY = sh * .68;
   const stop = cx - mouthX, bob = [{ transform: 'rotate(-3deg)' }, { transform: 'rotate(3deg)' }];
-  const swim = sk.animate([{ transform: `translateX(${-sw * 1.1}px) rotate(-3deg)` }, { transform: `translateX(${stop}px) rotate(3deg)` }], { duration: 1100, easing: 'ease-out', fill: 'forwards' });
+  const swim = sk.animate([{ transform: `translateX(${-sw * 1.1}px) rotate(-3deg)` }, { transform: `translateX(${stop}px) rotate(3deg)` }], { duration: 1650, easing: 'ease-out', fill: 'forwards' });
   await swim.finished.catch(() => {});
   if (!fx.isConnected) return;
   const mouthAbs = [stop + mouthX, cy - sh * .55 + mouthY];
-  const biteMs = 460, biteGap = 330, jaw = sk.querySelector('.fxlower');
+  const biteMs = 690, biteGap = 500, jaw = sk.querySelector('.fxlower');
   cards.forEach((el, i) => {
     const r = el.getBoundingClientRect(), base = getComputedStyle(el).transform, b = base === 'none' ? '' : base;
     const dx = mouthAbs[0] - (r.left + r.width / 2), dy = mouthAbs[1] - (r.top + r.height / 2);
@@ -10160,20 +10227,19 @@ async function loseFx(fx, t, sleepT, reduce, o) {
     sk.animate([{ transform: `translateX(${stop}px) rotate(3deg)` }, { transform: `translateX(${stop + sw * .05}px) rotate(1deg)`, offset: .72 }, { transform: `translateX(${stop}px) rotate(3deg)` }], { duration: biteMs, delay, easing: 'ease-in-out' });
   });
   // then it chews a few times with its mouth shut
-  jaw.animate([0, 1, 2].flatMap(() => [{ transform: 'rotate(0deg)' }, { transform: 'rotate(11deg)' }]).concat([{ transform: 'rotate(0deg)' }]), { duration: 620, delay: biteMs + (cards.length - 1) * biteGap, easing: 'ease-in-out' });
-  await sleepT(biteMs + 700 + Math.max(0, cards.length - 1) * biteGap);
+  jaw.animate([0, 1, 2].flatMap(() => [{ transform: 'rotate(0deg)' }, { transform: 'rotate(11deg)' }]).concat([{ transform: 'rotate(0deg)' }]), { duration: 930, delay: biteMs + (cards.length - 1) * biteGap, easing: 'ease-in-out' });
+  await sleepT(biteMs + 1050 + Math.max(0, cards.length - 1) * biteGap);
   if (!fx.isConnected) return;
   // gone: the result is revealed where the shark was
   txt.style.opacity = 1;
-  txt.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 1100, easing: 'linear' });
-  await sk.animate([{ transform: `translateX(${stop}px)` }, { transform: `translateX(${W + sw * .3}px) rotate(-4deg)` }], { duration: 1100, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+  txt.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 1650, easing: 'linear' });
+  await sk.animate([{ transform: `translateX(${stop}px)` }, { transform: `translateX(${W + sw * .3}px) rotate(-4deg)` }], { duration: 1650, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
   cards.forEach(el => { el.style.visibility = 'hidden'; });
-  await sleepT(1500);
+  await sleepT(2250);
 }
-// end of a match: the result sheet first (no buttons); a tap anywhere clears it, then the animation, then the sheet again with its buttons
+// end of a match: the animation first, then the caller opens the result sheet once, with its buttons
 async function statsThenFx(html, won, cards) {
-  const preview = html.replace(/<div class="btns">[\s\S]*$/, '');
-  await new Promise(res => openSheet(preview, v => { v.onclick = () => { closeSheet(); res(); }; }));
+  closeSheet();
   await matchResultFx(won, { cards: cards ? cards() : [] });
 }
 // puts the cards of the match's last trick back on the felt (they were already collected)
@@ -10432,9 +10498,8 @@ function renderNetSeatsUno() {
   }
   return seats;
 }
-const NET_SPOTS = { 1: [[50, 4]], 2: [[17, 14], [83, 14]], 3: [[13, 40], [50, 4], [87, 40]], 4: [[13, 52], [22, 10], [78, 10], [87, 52]], 5: [[12, 56], [14, 18], [50, 3], [86, 18], [88, 56]] };
 const REMI_SPOTS = { 1: [[50, 0]], 2: [[27, 0], [73, 0]], 3: [[17, 0], [50, 0], [83, 0]], 4: [[13, 0], [37, 0], [63, 0], [87, 0]], 5: [[12, 0], [31, 0], [50, 0], [69, 0], [88, 0]] };
-const netSpots = n => NET_SPOTS[Math.min(Math.max(n - 1, 1), 5)];
+const netSpots = n => PokerUI.spotsFor(n);
 function renderNetPoker() {
   const t = L().poker, P = Poker, n = G.seats.length, result = G.street === 'show' ? G.result : null;
   const actText = l => {
@@ -10449,6 +10514,7 @@ function renderNetPoker() {
   const seatHTML = spots.slice(0, n - 1).map(([x, y], k) => {
     const p = k + 1, s = G.seats[p], cls = ['pseat'];
     const shown = s.shown && !s.folded && G.street === 'show';
+    if (x === 0) cls.push('el'); else if (x === 100) cls.push('er');
     if (s.out) cls.push('out'); else if (s.folded) cls.push('folded');
     if (G.toAct === p && G.street !== 'show') cls.push('turn');
     if (result && result.won?.[p] > 0) cls.push('win');
@@ -11903,8 +11969,12 @@ async function handleNet(m) {
       const won = ev.winner === 0;
       const last = NET.lastHand ? NET.lastHand.replace(/<h3>/g, '<h4>').replace(/<\/h3>/g, '</h4>') : '';
       NET.lastHand = null;
-      onlineSheet(`${netResultHTML(ev, true)}<p class="muted" id="ratingLine">${NET.rating ? `${t.rating} ${NET.rating.r} (${NET.rating.d >= 0 ? '+' : ''}${NET.rating.d})` : ''}</p>${last}`, true);
       if (S.netTable) { S.netTable = null; save(); }
+      // the win/loss animation first (on a loss the shark eats the cards in the middle), then the result sheet once
+      const eaten = won ? [] : [...document.querySelectorAll(G.game === 'p' ? '#center .pboard .pslot:not(.empty)' : G.game === 'r' ? '#center [data-pile="take"] .rc' : '#center .udisc .ucard.top')];
+      const body = netResultHTML(ev, true);
+      const end = () => onlineSheet(`${body}<p class="muted" id="ratingLine">${NET.rating ? `${t.rating} ${NET.rating.r} (${NET.rating.d >= 0 ? '+' : ''}${NET.rating.d})` : ''}</p>${last}`, true);
+      statsThenFx('', won, () => eaten).then(() => { if (G && NET) end(); });
     }
     return;
   }
