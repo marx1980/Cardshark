@@ -185,3 +185,6 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 - The app's online hand result for those formats names every player (`sideLabels()`, seat 0 is "You"/"Ti") and says who took the hand, as offline does.
 - Trešeta for two: the server's `collect` event carries `shown: [{ seat, card }]` (the cards drawn from the stock, public by the rules; `rotEvent` rotates the seats) and pauses 800 ms; the app shows the other player's card in a "Drew" bubble, as offline.
 - Tested: 300 bot matches per Briškula format through `Runner` (every side now wins hands and matches), the rating path through `Table.finish` + `Registry`, and full online games in headless Chromium against `wrangler dev` on localhost (3-player and 4-solo Briškula hand sheets in English and Croatian, Trešeta draw bubbles on every draw).
+
+## v125 — Trešeta signals only with four players online
+- The server (`tresetaHand`) offers and records Knock/Slide/Last-card only when four play; the app also ignores a signal in a two-player game. Offline already did both.
