@@ -34,6 +34,7 @@ const TablicUI = (() => {
       <button class="ib" id="tbSet" aria-label="${api.L().settings}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
       <div class="tbboard"><div class="tbopps" id="tbOpps"></div><div class="tbtable" id="tbTable"></div><div class="tbinfo" id="tbInfo"></div></div>
       <div class="tbstatus" id="tbStatus"></div><div class="tbact" id="tbAct"></div><div class="tbhand" id="tbHand"></div>`;
+    landSplit(root, '.tbstatus,.tbact,.tbhand');
     $('#tbHome').onclick = leave;
     $('#tbOpts').onclick = () => api.showRules('a');
     $('#tbLast').onclick = lastCapSheet;
@@ -70,6 +71,8 @@ const TablicUI = (() => {
   }
 
   // ---------------------------------------------------------------- drawing
+  // the phone was turned or the window resized: lay the screen out again
+  addEventListener('resize', () => { if (root && !root.hidden) render(); });
   function render() {
     { const s = root && root.querySelector('#tbSet'); if (s) s.style.display = mode === 'net' ? 'none' : ''; }
     { const l = root && root.querySelector('#tbLast'); if (l) l.style.display = api.S['last_a'] === false ? 'none' : ''; }
@@ -95,7 +98,7 @@ const TablicUI = (() => {
     tb.innerHTML = v.table.map(c => cardH(c, selT.has(c.id) ? 'sel' : '')).join('') || '<span class="tbempty"></span>';
     $('#tbInfo').innerHTML = `<span id="tbStock">${t.stock} <b>${v.stock}</b></span><span id="tbMyPile">${t.pile} <b>${v.piles[0] || 0}</b></span>`;
     // my hand
-    const hand = $('#tbHand'), W = root.clientWidth || 360, k = v.hand.length;
+    const hand = $('#tbHand'), W = hand.clientWidth || root.clientWidth || 360, k = v.hand.length;
     const cw = Math.max(40, Math.min(64, Math.floor((W - 16) / (1 + 0.62 * Math.max(0, k - 1)))));
     hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 18px)`;
     const total = cw + (k - 1) * cw * 0.62, left = (W - total) / 2;

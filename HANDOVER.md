@@ -170,3 +170,11 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 ## v122 — Trešeta bot card play (Marko's rules)
 - `Engine.tSane(st, seat, legal)` filters the legal cards for every bot above Novice (`tAI`, `tAverage`, `pro`/`cardshark`, so also the hint and the players Cardshark imagines): no ace lead while the 3 or 2 of that suit is unplayed and not in hand (unless every opponent is void there); never play an ace that does not win onto the opponents' trick; last to play with ≥3 thirds on the opponents' trick, play a winning card. `Engine.setTRules(false)` turns it off for simulations.
 - Head to head (1,500 hands, Cardshark vs Cardshark, rules on vs off): 9,814 vs 9,884 points, within noise.
+
+## v123 – sideways phones, match-end fixes, random dealer
+- **Landscape**: `manifest.webmanifest` orientation is `any`. On a sideways phone (`(orientation:landscape) and (max-height:540px)`) the Briškula/Trešeta/Bela table is a grid: bar across the top, felt on the left, turn line and hand on the right (`renderHand` caps the card width by the column height). Every other game screen calls `landSplit(root, sideSelector)` right after building its markup: it wraps the table part in `.lmain` and the player's own part in `.lside`; upright both are `display:contents`, so portrait is unchanged. Each module now re-renders on `resize`, so turning the phone mid-game works.
+- **Win animation** (`winFx`): drawn inside the felt/board rect (sized to fit), with a soft backdrop; the maraca shark's arms sit behind its body, so they no longer cover its face. Skipping the loss animation hides the final-trick cards.
+- **Match end**: Briškula's match sheet (offline and online) now has the per-hand table (`bTable`). Online, the top-bar score is redrawn on `handEnd`/`matchEnd`, so it matches the result sheet.
+- **Thirds**: `fracPts(x)` (top of the ENGINE script) prints Trešeta points as `2/3`, `1 1/3`; used by the last-trick sheet and the Trešeta hint margins (now rounded to thirds).
+- **Dealer**: offline Briškula/Trešeta/Bela pick a random first dealer (every other game and the server already did); the deal then passes to the next player each hand.
+- Testing tip: the main UI is inside an IIFE, so for Playwright tests make a throwaway copy of `index.html` that adds `window.__T = { matchResultFx, startGame, ... }` before the final `})();`.
