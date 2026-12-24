@@ -217,23 +217,37 @@ table.stats td b{display:inline-block;min-width:1.4em;font-size:15px}
 #fx .fxrow{display:grid;grid-template-columns:repeat(3,var(--s));gap:calc(var(--s)*.08) calc(var(--s)*.36);align-items:end;justify-items:center}
 #fx .fxs{width:var(--s);height:var(--s);position:relative;animation:fxdance .56s ease-in-out infinite alternate;transform-origin:50% 90%}
 #fx .fxs .fxmark{width:100%;height:100%;display:block;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
-#fx .fxs.big{width:calc(var(--s)*1.2);height:calc(var(--s)*1.2);margin-top:calc(var(--s)*-.1)}
-#fx .fxs.big .mar{position:absolute;width:26%;top:8%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));transform-origin:50% 95%}
-#fx .mar.l{left:-14%;animation:fxshl .18s ease-in-out infinite alternate}
-#fx .mar.r{right:-14%;animation:fxshr .18s ease-in-out infinite alternate}
-#fx .fxs.big .mar{z-index:2}
-#fx .fxs.big .fxmark{position:relative;z-index:1}
-/* the arms sit behind the body, so they grow out of its sides and never cover the face */
-#fx .fxarms{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:0}
-#fx .spark{position:absolute;width:6px;height:6px;border-radius:50%;pointer-events:none}
+/* the lead dancer (bottom centre): a full-body shark that shakes two maracas; taller than its row and drawn above its neighbours */
+#fx .fxs.big{width:calc(var(--s)*1.4);height:calc(var(--s)*1.4);z-index:1;animation-name:fxsway;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
+#fx .fxs.big .fxmark{filter:none;overflow:visible;transform-origin:50% 92%;animation:fxhop .28s ease-in-out infinite alternate}
+/* each arm and its maraca are one group swinging from the shoulder, and the maraca also flicks around the fist, so it never leaves the hand */
+#fx .fxdancer g{transform-box:view-box}
+#fx .fxarm{transform-origin:30px 72px;animation:fxarm .28s ease-in-out infinite alternate}
+#fx .fxwr{transform-origin:0 0;animation:fxwr .14s ease-in-out infinite alternate}
+#fx .fxr .fxarm{animation-delay:-.28s}
+#fx .fxr .fxwr{animation-delay:-.07s}
+#fx .fxsh{animation:fxsh .28s steps(1) infinite}
+#fx .fxr .fxsh{animation-delay:-.14s}
+#fx .fxtail{transform-origin:35px 101px;animation:fxtail .28s ease-in-out infinite alternate}
+#fx .fxnote{position:absolute;width:17%;top:-22%;opacity:0;pointer-events:none;animation:fxnote 2.1s ease-out infinite}
+#fx .fxnote.l{left:-6%}
+#fx .fxnote.r{right:-6%;animation-name:fxnoter;animation-delay:-1.05s}
 #fx .fxlose{position:absolute;inset:0;pointer-events:none}
 #fx .fxlose .fxt{top:38%}
 #fx .fxshark{position:absolute;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
 #fx .fxshark .fxmark{width:100%;height:100%;display:block}
 #fx .fxshark .fxlower{transform-box:view-box;transform-origin:66px 77px}
 @keyframes fxdance{from{transform:translateY(0) rotate(-9deg)}to{transform:translateY(-12%) rotate(9deg)}}
-@keyframes fxshl{from{transform:rotate(-30deg)}to{transform:rotate(18deg)}}
-@keyframes fxshr{from{transform:rotate(30deg)}to{transform:rotate(-18deg)}}
+@keyframes fxdancem{from{transform:translateY(0) rotate(9deg)}to{transform:translateY(-12%) rotate(-9deg)}}
+@keyframes fxjump{from{transform:translateY(0) scale(1.05,.95)}to{transform:translateY(-13%) scale(.98,1.02)}}
+@keyframes fxsway{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+@keyframes fxhop{from{transform:translateY(0) scale(1.03,.97)}to{transform:translateY(-6%) scale(1)}}
+@keyframes fxarm{from{transform:rotate(-6deg)}to{transform:rotate(12deg)}}
+@keyframes fxwr{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+@keyframes fxsh{0%{opacity:1}50%{opacity:0}}
+@keyframes fxtail{from{transform:rotate(-12deg)}to{transform:rotate(10deg)}}
+@keyframes fxnote{0%{opacity:0;transform:translate(0,0) scale(.5) rotate(-12deg)}15%{opacity:1;transform:translate(-8%,-40%) scale(1) rotate(0)}65%{opacity:1}100%{opacity:0;transform:translate(-25%,-300%) scale(.9) rotate(12deg)}}
+@keyframes fxnoter{0%{opacity:0;transform:translate(0,0) scale(.5) rotate(12deg)}15%{opacity:1;transform:translate(8%,-40%) scale(1) rotate(0)}65%{opacity:1}100%{opacity:0;transform:translate(25%,-300%) scale(.9) rotate(-12deg)}}
 /* pop-up notes: near the top under the bar, so they never cover your hand; several at once stack downwards */
 #toasts{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 56px);transform:translateX(-50%);z-index:50;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:max-content;max-width:92vw}
 .toast{background:var(--sheet);color:var(--sheet-ink);padding:10px 16px;border-radius:12px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.4);text-align:center;animation:fade .2s}
@@ -10152,14 +10166,322 @@ function toast(text) {
 }
 
 // ================= MATCH RESULT ANIMATIONS =================
-// WON: six cardshark sharks dance (the bottom centre one, 20% bigger, shakes maracas) under fireworks.
+// WON: six cardshark sharks dance under fireworks; the bottom centre one, bigger and drawn full-body, shakes maracas.
 // LOST: a cardshark shark swims in, swallows the cards on the table and swims off, leaving the result behind.
 const MARK = '<svg class="fxmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M16 76C22 46 46 32 70 33C90 34 102 50 106 76Z" fill="#5b7186"/><path d="M42 36C46 22 54 12 68 6C64 18 64 28 66 35Z" fill="#5b7186"/><circle cx="84" cy="55" r="7" fill="#fbf6ea"/><circle cx="81" cy="57" r="3.5" fill="#1f1a14"/><path d="M75 45Q84 41 93 46" fill="none" stroke="#1f1a14" stroke-width="3" stroke-linecap="round"/><g transform="rotate(-22 60 140)"><rect x="38" y="64" width="44" height="64" rx="6" fill="#8e2a24" stroke="#0e241c" stroke-width="2.5"/><rect x="42" y="68" width="36" height="56" rx="4" fill="none" stroke="#e8d7a8" stroke-width="1.2"/><g transform="translate(48 77) scale(.1)" fill="#e8d7a8"><circle r="42"/><circle r="26" fill="#8e2a24"/><circle r="14"/></g></g><g><rect x="38" y="64" width="44" height="64" rx="6" fill="#8e2a24" stroke="#0e241c" stroke-width="2.5"/><rect x="42" y="68" width="36" height="56" rx="4" fill="none" stroke="#e8d7a8" stroke-width="1.2"/><g transform="translate(48 77) scale(.1) rotate(35)" fill="#e8d7a8"><path d="M0,-52L9,-34L9,22L-9,22L-9,-34Z"/><rect x="-28" y="22" width="56" height="12" rx="4"/><rect x="-6" y="34" width="12" height="22" rx="3"/></g></g><g transform="rotate(22 60 140)"><rect x="38" y="64" width="44" height="64" rx="6" fill="#8e2a24" stroke="#0e241c" stroke-width="2.5"/><rect x="42" y="68" width="36" height="56" rx="4" fill="none" stroke="#e8d7a8" stroke-width="1.2"/><path transform="translate(60 92) scale(.26)" d="M0,40C-58,2 -42,-50 0,-22C42,-50 58,2 0,40Z" fill="#e8d7a8"/></g></svg>';
-const MARACA = '<svg class="mar %S" viewBox="0 0 30 60" aria-hidden="true"><rect x="12.5" y="30" width="5" height="28" rx="2.5" fill="#e8d7a8" stroke="#0e241c" stroke-width="1.5"/><ellipse cx="15" cy="17" rx="12" ry="16" fill="#8e2a24" stroke="#0e241c" stroke-width="2"/><circle cx="15" cy="17" r="5" fill="#e8d7a8"/></svg>';
 const LOSEMARK = `<svg class="fxmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" overflow="visible"><defs><linearGradient id="lsb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c8296"/><stop offset=".55" stop-color="#5b7186"/><stop offset="1" stop-color="#4b5f72"/></linearGradient></defs><path d="M42 38C46 22 54 12 68 6C64 18 64 28 66 36Z" fill="#4f6578"/><path d="M10 92C12 54 44 34 70 35C92 36 104 54 110 75C98 81 82 81 66 77C60 86 54 94 46 100C30 102 16 98 10 92Z" fill="url(#lsb)"/><path d="M46 100C54 94 60 86 66 77C65 90 58 98 46 100Z" fill="#9fb2c2" opacity=".55"/><path d="M58 54Q54 62 58 70M64 52Q60 61 64 69M70 51Q66 60 70 68" fill="none" stroke="#3b4d5e" stroke-width="1.6" stroke-linecap="round" opacity=".7"/><ellipse cx="86" cy="55" rx="7.5" ry="7" fill="#fbf6ea"/><circle cx="84.5" cy="56.5" r="3.8" fill="#1f1a14"/><circle cx="83.3" cy="55.2" r="1.2" fill="#fff"/><path d="M77 45Q87 40 96 46" fill="none" stroke="#1f1a14" stroke-width="3" stroke-linecap="round"/><path class="fxgape" d="M66 77C82 81 98 81 108 77L100 89L78 92Z" fill="#3a1216"/><path class="fxtongue" d="M70 86C80 84 92 85 98 87L90 91L76 92Z" fill="#b8504f"/><g class="fxlower"><path d="M66 77C82 81 98 81 108 77C106 90 96 98 78 96C70 92 66 84 66 77Z" fill="url(#lsb)" stroke="#0e241c" stroke-width="1.2" stroke-linejoin="round"/><path d="M72 90C82 96 98 94 105 82C100 92 86 99 72 90Z" fill="#9fb2c2" opacity=".6"/><path d="M70.8 77.5L72.2 72.0L75.2 78.9ZM75.7 78.3L77.0 74.0L80.0 79.5ZM80.5 78.9L81.8 77.2L84.7 79.9ZM85.2 79.3L86.4 74.4L89.2 80.0ZM89.7 79.4L90.8 73.7L93.6 79.9ZM94.0 79.2L95.1 76.9L97.7 79.5ZM98.1 78.8L99.1 74.9L101.6 78.9ZM102.0 78.2L102.8 71.6L105.2 78.0Z" fill="#fbf6ea" stroke="#cfc6b0" stroke-width=".4" stroke-linejoin="round"/></g><path d="M107 75C98 81 82 81 66 77" fill="none" stroke="#0e241c" stroke-width="1.4" stroke-linecap="round"/><path d="M107.0 76.9L104.6 84.8L103.7 77.5ZM103.3 78.2L100.7 84.3L99.7 78.5ZM99.3 79.2L96.7 81.9L95.7 79.2ZM95.2 79.9L92.5 86.2L91.4 79.7ZM91.0 80.3L88.2 87.3L87.1 79.8ZM86.6 80.4L83.8 83.0L82.6 79.6ZM82.2 80.2L79.3 84.6L78.1 79.2ZM77.6 79.8L74.8 87.1L73.5 78.6ZM73.0 79.1L70.1 82.5L68.9 77.7Z" fill="#fbf6ea" stroke="#cfc6b0" stroke-width=".4" stroke-linejoin="round"/></svg>`;
-// arms of the maraca shark: the body colour with no outline at the shoulder, so they grow out of it; the biceps bulge
-const ARMG = `<g fill="#5b7186" stroke="#5b7186" stroke-linecap="round" stroke-linejoin="round"><path d="M30 66L8 79" stroke-width="17"/><path d="M8 79L0 59" stroke-width="13"/><ellipse cx="17" cy="68" rx="12.5" ry="9.5" transform="rotate(-30 17 68)" stroke="none"/><ellipse cx="3.5" cy="71" rx="8.5" ry="10.5" transform="rotate(12 3.5 71)" stroke="none"/><circle cx="-1.2" cy="54" r="8.6" stroke="none"/></g><path d="M27 74C20 80 12 85 6 88M9 84C3 80 -1 74 -2 67" fill="none" stroke="#2f3f4f" stroke-width="2.4" stroke-linecap="round" opacity=".28"/><ellipse cx="17" cy="62.5" rx="6.5" ry="3.2" transform="rotate(-30 17 62.5)" fill="#fff" opacity=".2"/><path d="M-5 51.5Q-1.2 49 2.6 51.5M-5.5 55Q-1.2 52.5 3 55M-5 58.5Q-1.2 56 2.6 58.5" fill="none" stroke="#2f3f4f" stroke-width="1" stroke-linecap="round" opacity=".5"/>`;
-const ARMS = `<svg class="fxarms" viewBox="0 0 120 120" overflow="visible" aria-hidden="true"><g transform="translate(0 -7)">${ARMG}</g><g transform="translate(120 -7) scale(-1 1)">${ARMG}</g></svg>`;
+// the lead dancer: a full-body cardshark shark (no card fan) shaking two maracas. Each arm is one group with its maraca and fist,
+// swinging from the shoulder (.fxarm); the maraca also flicks round the fist (.fxwr), drawn under the fist so the fist holds it.
+// The arms sit behind the body, so they grow out of its sides and never cover the face; the right arm is the left one mirrored.
+const MARACA = '<g transform="translate(8 42) rotate(-12) scale(1.25)"><g class="fxwr"><path class="fxsh" d="M-13.5 -33Q-16.8 -26 -13.5 -19M-18 -35.5Q-22.2 -26 -18 -16.5" fill="none" stroke="#fbf6ea" stroke-width="1.7" stroke-linecap="round"/><rect x="-2.2" y="-17" width="4.4" height="26.5" rx="2.2" fill="#b9824a" stroke="#0e241c" stroke-width="1.3"/><circle cy="10" r="2.7" fill="#b9824a" stroke="#0e241c" stroke-width="1.3"/><g transform="translate(0 -4)"><path d="M0 -32.5C6.5 -32.5 9.5 -26.5 9.2 -21.5C8.8 -16 4.8 -12.5 2.2 -11.5L-2.2 -11.5C-4.8 -12.5 -8.8 -16 -9.2 -21.5C-9.5 -26.5 -6.5 -32.5 0 -32.5Z" fill="#e23a34"/><path d="M-9 -24.6Q0 -20.5 9 -24.6L8.6 -18.4Q0 -14.5 -8.6 -18.4Z" fill="#e8c36a"/><path d="M-7.5 -22.3L-5 -19.3L-2.5 -21.1L0 -18.3L2.5 -21.1L5 -19.3L7.5 -22.3" fill="none" stroke="#8e2a24" stroke-width="1.1" stroke-linejoin="round"/><g fill="#fbf6ea"><circle cx="-3.6" cy="-27.6" r="1.3"/><circle cx="1.6" cy="-29.4" r="1.3"/><circle cx="5.4" cy="-26" r="1.3"/></g><path d="M-6.6 -24.5C-6.8 -28.6 -4 -31 -.8 -31.3C-3.4 -29.8 -5.3 -27.6 -5.2 -24.2Z" fill="#fff" opacity=".45"/><path d="M0 -32.5C6.5 -32.5 9.5 -26.5 9.2 -21.5C8.8 -16 4.8 -12.5 2.2 -11.5L-2.2 -11.5C-4.8 -12.5 -8.8 -16 -9.2 -21.5C-9.5 -26.5 -6.5 -32.5 0 -32.5Z" fill="none" stroke="#0e241c" stroke-width="1.8" stroke-linejoin="round"/></g></g></g>';
+const FIST = '<g transform="translate(8 42) rotate(-12) scale(1.12)"><ellipse rx="6.6" ry="7" fill="#5b7186" stroke="#3e5162" stroke-width="1.3"/><path d="M-6 3.2C-4.6 6.2 -1 7.4 2.4 6.4C-.6 6 -3.6 5 -6 3.2Z" fill="#8fa3b5"/><path d="M-6.2 -2.4Q-3.8 -1.4 -1.6 -2.6M-6.3 1.4Q-3.8 2.4 -1.6 1.2" fill="none" stroke="#3e5162" stroke-width="1.1" stroke-linecap="round"/><ellipse cx="2.2" cy="-4.8" rx="3.6" ry="2.5" transform="rotate(-12 2.2 -4.8)" fill="#6d8398" stroke="#3e5162" stroke-width="1"/></g>';
+const ARM = '<g class="fxarm"><path d="M35 60.5C25 59 17 54 13.8 44.6L2.2 48.6C3.6 65 15 79.5 33 83.5Z" fill="#5b7186" stroke="#3e5162" stroke-width="1.2" stroke-linejoin="round"/><path d="M4.2 51.5C7 64.5 17.5 77 32 80.6L32.6 76.6C20 73 10.5 63 7.8 49.6Z" fill="#8fa3b5"/>' + MARACA + FIST + '</g>';
+const DANCER = `<svg class="fxmark fxdancer" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" overflow="visible" aria-hidden="true"><g class="fxtail"><path d="M37 95C28 94 20 91 11 85C14 93 16 99 20 102.5C15 106 12 110 11 115C20 112 28 108 37 106Z" fill="#53687c"/></g><g fill="#4b6074"><ellipse cx="46" cy="109.5" rx="9.5" ry="4.4" transform="rotate(-6 46 109.5)"/><ellipse cx="76" cy="109.5" rx="9.5" ry="4.4" transform="rotate(6 76 109.5)"/></g><g>${ARM}</g><g class="fxr" transform="translate(121 0) scale(-1 1)">${ARM}</g><path d="M38 37C42 21 50 10 64 4C60 16 60 26 63 31Z" fill="#5b7186"/><path d="M60 27C82 27 97 42 99 60C101 80 95 98 82 106C72 112 48 112 38 106C25 98 20 80 22 62C24 42 38 27 60 27Z" fill="#5b7186"/><path d="M58 76C70 80 86 78 96 70C96 88 88 102 74 107C62 110 48 108 42 100C38 92 46 80 58 76Z" fill="#dfe6eb"/><circle cx="80" cy="50" r="7.5" fill="#fbf6ea"/><circle cx="77.6" cy="52" r="3.7" fill="#1f1a14"/><circle cx="76.4" cy="50.8" r="1.2" fill="#fff"/><path d="M71 40Q80 35 89 40.5" fill="none" stroke="#1f1a14" stroke-width="3" stroke-linecap="round"/><path d="M69 65Q84 71 97.5 62Q95.5 78 82 79Q72 78.5 69 65Z" fill="#3a1216"/><path d="M76 77C79 73.6 86 73 89.6 74.6C86.4 77.6 80.4 78.6 76 77Z" fill="#c4555a"/><path d="M69 65Q84 71 97.5 62L94.5 66.5L92 65.2L89.6 69.4L87 66.6L84.4 70.6L81.6 67.4L78.8 70.8L76 67.2L73.4 70L71 66Z" fill="#fbf6ea"/><path d="M69 65Q84 71 97.5 62Q95.5 78 82 79Q72 78.5 69 65Z" fill="none" stroke="#1f1a14" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+// music notes rising from the maracas
+const NOTE = '<svg class="fxnote %S" viewBox="0 0 26 30" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 22.5V6.5L22.5 3V19" stroke="#0e241c" stroke-width="5"/><path d="M10.5 22.5V6.5L22.5 3V19" stroke="#e8c36a" stroke-width="2.4"/></g><g fill="#e8c36a" stroke="#0e241c" stroke-width="1.5"><ellipse cx="6.6" cy="23" rx="5" ry="3.8" transform="rotate(-22 6.6 23)"/><ellipse cx="18.6" cy="19.6" rx="5" ry="3.8" transform="rotate(-22 18.6 19.6)"/></g></svg>';
+// ---- WIN FIREWORKS ----
+// One canvas at the back of #fx (so the title and sharks stay on top). Rockets with glittering trails rise from the
+// bottom and burst at their top into peonies, chrysanthemums, rings, willows, crossettes, palms, crackles, multicolour
+// shells and card suits; a dark sky wash makes the colours glow, and a finale salvo comes near the end.
+// fxFireworks(fx, { box, durationMs }) -> { done (resolves once it has faded out, been skipped or stopped), stop() }
+const FW_COLS = ['#ffc23d', '#ff3a2e', '#fff0d2', '#4aa8ff', '#4dff88', '#ff4fc8', '#9d6bff', '#ff8a1f'];
+// 0 gold, 1 red, 2 cream, 3 blue, 4 green, 5 pink, 6 violet, 7 orange: two-colour shells take one of these pairs
+const FW_PAIRS = [[0, 1], [3, 2], [4, 0], [1, 2], [5, 3], [6, 0], [1, 3], [7, 4], [2, 5], [0, 6], [3, 0], [1, 0], [4, 5]];
+const FW_KINDS = [['peony', 16], ['chrys', 14], ['ring', 10], ['willow', 8], ['cross', 9], ['palm', 7], ['crackle', 10], ['multi', 9], ['suit', 2]];
+let fwSpr = null;
+const fwSuits = [];
+// made once per colour: stars (white-hot core, coloured halo) ready-made in many sizes in device pixels, side by side,
+// so each star is copied unscaled (fast even without a GPU); a soft glow for the flash of a burst; trail and dot colours
+function fwSprites() {
+  if (fwSpr) return fwSpr;
+  const grad = (x, cx, n, stops) => { const g = x.createRadialGradient(cx + n / 2, n / 2, 0, cx + n / 2, n / 2, n / 2); stops.forEach(([o, s]) => g.addColorStop(o, s)); x.fillStyle = g; x.fillRect(cx, 0, n, n); };
+  const as = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 27, 30, 34, 38, 43, 48], ax = [];
+  let ox = 0; for (const n of as) { ax.push(ox); ox += n + 2; }
+  fwSpr = { atlas: [], as, ax, lut: [...Array(65)].map((_, d) => as.reduce((b, n, i) => Math.abs(n - d) < Math.abs(as[b] - d) ? i : b, 0)), glow: [], line: [], dot: [] };
+  for (const h of FW_COLS) {
+    const v = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), c = v.join(','), hot = v.map(x => x + 255 >> 1).join(',');
+    const stops = [[0, 'rgba(255,255,255,1)'], [.09, `rgba(${hot},1)`], [.2, `rgba(${c},.9)`], [.42, `rgba(${c},.36)`], [.7, `rgba(${c},.1)`], [1, `rgba(${c},0)`]];
+    const a = document.createElement('canvas'), gl = document.createElement('canvas');
+    a.width = ox; a.height = 48; gl.width = gl.height = 128;
+    const ac = a.getContext('2d'); as.forEach((n, i) => grad(ac, ax[i], n, stops));
+    grad(gl.getContext('2d'), 0, 128, [[0, `rgba(${c},.8)`], [.22, `rgba(${c},.42)`], [.5, `rgba(${c},.14)`], [1, `rgba(${c},0)`]]);
+    fwSpr.atlas.push(a); fwSpr.glow.push(gl);
+    fwSpr.line.push([.85, .45, .18].map(o => `rgba(${c},${o})`));
+    fwSpr.dot.push([.95, .45].map(o => `rgba(${hot},${o})`));
+  }
+  return fwSpr;
+}
+// the outline of a card suit (0 heart, 1 diamond, 2 spade, 3 club) as 84 evenly spaced points within -1..1 (y down)
+function fwSuit(k) {
+  if (fwSuits[k]) return fwSuits[k];
+  const lines = [], stem = [[-.1, .3], [-.34, .98], [.34, .98], [.1, .3]];
+  const heart = (s, dy, up) => {
+    const a = [];
+    for (let i = 0; i <= 240; i++) { const t = i / 240 * Math.PI * 2; a.push([16 * Math.sin(t) ** 3 / 17 * s, (up ? 1 : -1) * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17 * s + dy]); }
+    return a;
+  };
+  if (k === 0) lines.push(heart(1, -.15));
+  else if (k === 1) lines.push([[0, -1], [.72, 0], [0, 1], [-.72, 0], [0, -1]]);
+  else if (k === 2) lines.push(heart(.86, -.12, true), stem);
+  else {
+    const C = [[0, -.5, .34], [-.44, .08, .34], [.44, .08, .34]];
+    C.forEach(([x, y, r], j) => {
+      let cur = [];
+      for (let i = 0; i <= 120; i++) {
+        const t = i / 120 * Math.PI * 2, px = x + Math.cos(t) * r, py = y + Math.sin(t) * r;
+        if (C.some(([u, v, q], m) => m !== j && Math.hypot(px - u, py - v) < q)) { if (cur.length > 1) lines.push(cur); cur = []; } else cur.push([px, py]);
+      }
+      if (cur.length > 1) lines.push(cur);
+    });
+    lines.push(stem);
+  }
+  let len = 0;
+  for (const l of lines) for (let i = 1; i < l.length; i++) len += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
+  const st = len / 84, pts = []; let acc = st / 2;
+  for (const l of lines) for (let i = 1; i < l.length; i++) {
+    const [x1, y1] = l[i - 1], [x2, y2] = l[i], d = Math.hypot(x2 - x1, y2 - y1);
+    while (acc <= d) { pts.push([x1 + (x2 - x1) * acc / d, y1 + (y2 - y1) * acc / d]); acc += st; }
+    acc -= d;
+  }
+  const m = Math.max(...pts.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+  return (fwSuits[k] = pts.map(([x, y]) => [x / m, y / m]));
+}
+function fxFireworks(fx, { box, durationMs = 6200 } = {}) {
+  const D = durationMs / 1000, spr = fwSprites(), rnd = Math.random, NC = FW_COLS.length;
+  const TAIL = 1, SPARK = 2, TWINK = 4, SPLIT = 8, CRACK = 16, HIST = 32, ROCKET = 64, POP = 128, STROBE = 256;
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+  cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  fx.insertBefore(cv, fx.firstChild);
+  let W = 0, H = 0, U = 1, dpr = 1, bx = box || { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  const size = () => {
+    const w = innerWidth, h = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+    if (W) bx = { left: bx.left * w / W, top: bx.top * h / H, width: bx.width * w / W, height: bx.height * h / H };
+    W = w; H = h; U = Math.max(.85, Math.min(1.5, Math.min(W, H) / 400));
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineJoin = 'round';
+  };
+  size(); addEventListener('resize', size);
+  // ---- particles ----
+  const P = [], CAP = 1600, fl = [];
+  const add = (x, y, vx, vy, m, c, s, k, g, f, force) => {
+    if (P.length >= (force ? CAP + 200 : CAP)) return null;
+    const p = { x, y, vx, vy, a: 0, m, c, s, k, g, f, e: 0, r: 0, sc: 0, n: 0, tw: rnd(), h: null, hi: 0, hn: 0, ha: 0, hd: 0, sh: null, bx: 0, wa: 0, wf: 0, ve: 0 };
+    P.push(p); return p;
+  };
+  const hist = (p, n, every) => { p.h = new Float32Array(n * 2); p.hd = every; p.f |= HIST; return p; };
+  const spark = (p, c, f = p.f & ROCKET ? .03 : .1) => add(p.x, p.y, p.vx * f + (rnd() - .5) * 26 * U, p.vy * f + (rnd() - .35) * 26 * U, .3 + rnd() * .45, c, (2.6 + rnd() * 2.4) * U, 3, 60 * U, TWINK);
+  // ---- shells ----
+  const radius = () => Math.max(90, Math.min(270, W * .4, H * .42));
+  const sphere = (n, fn) => {
+    const rot = rnd() * 6.283;
+    for (let i = 0; i < n; i++) { const z = 1 - 2 * (i + .5) / n, r = Math.sqrt(1 - z * z) * (.94 + rnd() * .1), a = i * 2.39996 + rot + (rnd() - .5) * .08; fn(Math.cos(a) * r, Math.sin(a) * r, i); }
+  };
+  const boom = (x, y, s) => {
+    const { R, c1, c2 } = s, d = (s.fin ? .78 : 1) * (.45 + .55 * q), u = U;
+    // a star going off from the burst at (dx, dy) * R: drag k stops it about that far out, gravity g pulls it down
+    const st = (dx, dy, c, m, sz, k, gr, f, sp = 1) => add(x + dx * R * .06 * sp, y + dy * R * .06 * sp, dx * R * k * sp, dy * R * k * sp, m * (.9 + rnd() * .2), c, sz * u, k, gr * R, f, true);
+    fl.push([x, y, c1, R, s.k === 'willow' || s.k === 'palm' ? .34 : .46]);
+    switch (s.k) {
+      case 'peony': {
+        sphere((105 + rnd() * 35) * d | 0, (dx, dy) => st(dx, dy, c1, 1.35, 13, 3.4, 1, TAIL));
+        if (rnd() < .6) sphere(40 * d | 0, (dx, dy) => st(dx, dy, c2, 1.15, 12, 3.4, .95, TAIL, .45));
+        break;
+      }
+      case 'chrys':
+        sphere((90 + rnd() * 25) * d | 0, (dx, dy) => { const p = st(dx, dy, c1, 1.6, 12, 3, .85, TAIL | SPARK); if (p) { p.r = 11; p.sc = rnd() < .5 ? 0 : c2; } });
+        break;
+      case 'ring': {
+        const ring = (n, c, sp, flat, rot) => { for (let i = 0; i < n; i++) { const a = i / n * 6.283, ex = Math.cos(a), ey = Math.sin(a) * flat; st(ex * Math.cos(rot) - ey * Math.sin(rot), ex * Math.sin(rot) + ey * Math.cos(rot), c, 1.35, 13, 3.4, .75, TAIL, sp); } };
+        const rot = (rnd() - .5) * 1.4, flat = .3 + rnd() * .4;
+        ring(72 * d | 0, c1, 1, flat, rot);
+        if (rnd() < .55) ring(56 * d | 0, c2, .68, .3 + rnd() * .4, rot + 1.1 + rnd());
+        else sphere(18, (dx, dy) => st(dx, dy, c2, 1, 12, 3.4, .75, TAIL, .22));
+        break;
+      }
+      case 'willow':
+        sphere((60 + rnd() * 16) * d | 0, (dx, dy) => { const p = st(dx, dy, rnd() < .85 ? 0 : 7, 2.6, 11, 2.9, .5, SPARK, 1.05); if (p) { hist(p, 12, .065); p.r = 5; p.sc = 0; } });
+        break;
+      case 'cross':
+        for (let i = 0, n = 11 + rnd() * 4 | 0, o = rnd() * 6.283; i < n; i++) {
+          const a = o + i / n * 6.283, p = st(Math.cos(a), Math.sin(a), c1, 2, 15, 2, .6, TAIL | SPARK | SPLIT);
+          if (p) { p.n = .42 + rnd() * .14; p.r = 34; p.sc = 0; p.sh = s; }
+        }
+        break;
+      case 'palm':
+        for (let i = 0, n = 8 + rnd() * 4 | 0, o = rnd() * 6.283; i < n; i++) {
+          const a = o + (i + (rnd() - .5) * .3) / n * 6.283, p = st(Math.cos(a), Math.sin(a) * .9 - .25, rnd() < .7 ? 0 : 7, 1.9, 17, 1.5, 1.5, SPARK, 1.15);
+          if (p) { hist(p, 12, .04); p.r = 50; p.sc = 0; }
+        }
+        sphere(24, (dx, dy) => st(dx, dy, c2, .9, 12, 2.8, .6, TAIL, .3));
+        break;
+      case 'crackle': {
+        const strobe = rnd() < .45, c = rnd() < .6 ? 2 : 0;
+        sphere((80 + rnd() * 20) * d | 0, (dx, dy) => st(dx, dy, c, strobe ? 1.7 : .8, 10, 3.4, .5, TAIL | (strobe ? STROBE : CRACK)));
+        if (rnd() < .5) sphere(26, (dx, dy) => st(dx, dy, c1, 1.1, 13, 3.4, .85, TAIL, .4));
+        break;
+      }
+      case 'multi': {
+        const cs = [c1, c2, ...FW_PAIRS[rnd() * FW_PAIRS.length | 0]].filter((v, i, a) => a.indexOf(v) === i), m = cs.length, o = rnd() * 6.283, pie = rnd() < .6;
+        sphere((110 + rnd() * 30) * d | 0, (dx, dy) => st(dx, dy, pie ? cs[((Math.atan2(dy, dx) + o + 6.283 * 2) % 6.283) / 6.283 * m | 0] : cs[rnd() * m | 0], 1.4, 13, 3.4, .95, TAIL));
+        break;
+      }
+      case 'suit': {
+        const k = rnd() * 4 | 0, pts = fwSuit(k), tl = (rnd() - .5) * .35, cs = Math.cos(tl), sn = Math.sin(tl), c = k < 2 ? 1 : 2;
+        for (const [px, py] of pts) { const p = st(px * cs - py * sn, px * sn + py * cs, c, 1.9, 14, 2.4, .28, TAIL | SPARK | STROBE, .95); if (p) { p.r = 3; p.sc = 0; } }
+        break;
+      }
+    }
+  };
+  // a crossette star splits into four that fly apart in a cross
+  const split = p => {
+    fl.push([p.x, p.y, p.c, p.sh.R * .25, .5]);
+    const R = p.sh.R * .5, k = 2.4, o = Math.atan2(p.vy, p.vx) + .785;
+    for (let j = 0; j < 4; j++) { const a = o + j * 1.5708; add(p.x, p.y, p.vx * .3 + Math.cos(a) * R * k, p.vy * .3 + Math.sin(a) * R * k, .6 + rnd() * .3, p.sh.c2, 13 * U, k, .7 * R, TAIL, true); }
+  };
+  // crackle: a star dies in a few white and gold pops
+  const crack = p => { for (let j = 0, n = 4 + rnd() * 3 | 0; j < n; j++) { const a = rnd() * 6.283, v = (40 + rnd() * 110) * U; add(p.x + Math.cos(a) * 3, p.y + Math.sin(a) * 3, Math.cos(a) * v, Math.sin(a) * v, .05 + rnd() * .12, rnd() < .5 ? 2 : 0, 6 * U, 5, 20 * U, POP); } };
+  // ---- the show: what goes up when ----
+  const kind = () => { let w = rnd() * FW_KINDS.reduce((s, k) => s + k[1], 0); for (const [k, n] of FW_KINDS) if ((w -= n) < 0) return k; return 'peony'; };
+  const pair = () => { const p = FW_PAIRS[rnd() * FW_PAIRS.length | 0]; return rnd() < .5 ? p : [p[1], p[0]]; };
+  const recent = [];
+  // where a shell bursts, as fractions of the screen: mostly above and beside the title, away from the last few
+  const spot = side => {
+    const R = radius(), ylo = Math.max(.07, R * .45 / H), ty = (bx.top + bx.height * .32) / H, yhi = Math.max(ylo + .1, Math.min(.5, ty + .14));
+    let best = null, bd = -1;
+    for (let i = 0; i < 4; i++) {
+      const x = side != null ? (side ? .78 + rnd() * .14 : .08 + rnd() * .14) : .1 + rnd() * .8, y = ylo + (yhi - ylo) * Math.pow(rnd(), 1.3);
+      const dd = recent.reduce((m, [u, v]) => Math.min(m, Math.hypot((u - x) * W, (v - y) * H)), 1e9);
+      if (dd > bd) { bd = dd; best = [x, y]; }
+    }
+    recent.push(best); if (recent.length > 3) recent.shift();
+    return best;
+  };
+  const plan = [];
+  const flight = y => Math.max(.5, Math.min(.95, .42 + (1 - y) * .42 + rnd() * .1));
+  let t = .06, i = 0;
+  const suitAt = 3 + (rnd() * 5 | 0);
+  while (t < .6 * D) {
+    const n = i > 2 && rnd() < .28 ? 2 : 1;
+    for (let j = 0; j < n; j++) plan.push({ t: t + j * .06, k: i === suitAt && !j ? 'suit' : i === 0 ? 'peony' : kind(), T: i === 0 ? .55 : i === 1 ? .6 : 0 });
+    t += i < 2 ? .13 : .28 + rnd() * .18; i++;
+  }
+  // finale: 8-12 shells bursting between about 68% and 87% of the show, the last three together (a big gold willow
+  // in the middle) so it ends in a golden rain
+  const nf = 8 + (rnd() * 5 | 0), fk = ['peony', 'chrys', 'crackle', 'multi', 'ring', 'peony', 'cross', 'chrys', 'crackle', 'peony'];
+  for (let j = 0; j < nf - 3; j++) plan.push({ tb: D * (.68 + .15 * j / (nf - 4)) + (rnd() - .5) * .06, k: fk[(j + (rnd() * 3 | 0)) % fk.length], fin: 1 });
+  plan.push({ tb: D * .865, k: 'willow', fin: 1, at: [.5, 0], big: 1.25 }, { tb: D * .86, k: 'crackle', fin: 1, side: 0 }, { tb: D * .87, k: 'crackle', fin: 1, side: 1 });
+  for (const s of plan) if (s.tb) { s.T = flight(.3); s.t = s.tb - s.T; }
+  plan.sort((a, b) => a.t - b.t);
+  let pi = 0;
+  const launch = s => {
+    const [fx0, fy] = s.at ? [s.at[0], Math.max(.08, radius() * .55 / H)] : spot(s.side), R = radius() * (s.big || (.8 + rnd() * .3)) * (s.k === 'suit' ? .85 : 1);
+    const tx = fx0 * W, ty = fy * H, x0 = Math.max(W * .04, Math.min(W * .96, tx + (rnd() - .5) * W * .3)), y0 = H + 6, T = s.T || flight(fy), h = y0 - ty;
+    const [c1, c2] = pair(), p = add(x0, y0, (tx - x0) / T, -2 * h / T, T + .5, s.k === 'willow' ? 7 : 0, 9 * U, 0, 2 * h / (T * T), ROCKET | SPARK | TAIL, true);
+    if (!p) return;
+    p.bx = p.vx; p.wa = (40 + rnd() * 40) * U; p.wf = 8 + rnd() * 6; p.r = 130; p.sc = rnd() < .5 ? 0 : 2; p.ve = h / T * .05;
+    p.sh = { k: s.k, R, c1: s.k === 'willow' ? 0 : c1, c2, fin: s.fin };
+  };
+  // ---- one step of the simulation ----
+  // q: quality, lowered while frames come slower than the screen's own rate (a slow phone), so fewer stars and sparks
+  // are made and drawn; fmin, the shortest frame seen, is that rate (30 Hz in a phone's power saving mode, 60, 120)
+  let now = 0, q = 1, avg = 1 / 60, fmin = 1;
+  const step = dt => {
+    now += dt;
+    while (pi < plan.length && plan[pi].t <= now) launch(plan[pi++]);
+    for (let i = P.length - 1; i >= 0; i--) {
+      const p = P[i];
+      p.a += dt;
+      let gone = p.a >= p.m;
+      if (p.f & ROCKET) {
+        p.vy += p.g * dt; p.vx = p.bx + Math.sin(p.a * p.wf + p.tw * 6.283) * p.wa;
+        if (p.vy >= -p.ve) { boom(p.x, p.y, p.sh); gone = true; }
+      } else { const d = Math.exp(-p.k * dt); p.vx *= d; p.vy = p.vy * d + p.g * dt; }
+      if (gone) {
+        if (p.f & CRACK) crack(p);
+        P[i] = P[P.length - 1]; P.pop(); continue;
+      }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.f & HIST && (p.ha += dt) >= p.hd) { p.ha = 0; const n = p.h.length / 2; p.h[p.hi * 2] = p.x; p.h[p.hi * 2 + 1] = p.y; p.hi = (p.hi + 1) % n; if (p.hn < n) p.hn++; }
+      if (p.f & SPARK && P.length < CAP * .8 * q) { p.e += p.r * q * dt; while (p.e >= 1) { p.e--; spark(p, p.sc); } }
+      if (p.f & SPLIT && p.a >= p.n) { split(p); P[i] = P[P.length - 1]; P.pop(); }
+    }
+  };
+  // ---- drawing: trails fade out of the canvas (never painted over), so the game shows through the sky wash ----
+  const paths = new Array(NC * 3), dots = new Array(NC * 2), LW = [2.4, 1.7, 1.1];
+  let veil = '';
+  const render = dt => {
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.globalAlpha = 1; ctx.fillStyle = `rgba(0,0,0,${1 - Math.pow(.8, dt * 60)})`; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [x, y, c, R, a] of fl) {
+      ctx.globalAlpha = a; ctx.drawImage(spr.glow[c], x - R * 1.8, y - R * 1.8, R * 3.6, R * 3.6);
+    }
+    fl.length = 0;
+    // trails: one path per colour and brightness, so a few strokes draw them all; glitter: one path of dots per colour
+    paths.fill(null); dots.fill(null);
+    const path = (a, k) => a[k] || (a[k] = new Path2D());
+    for (const p of P) {
+      const lf = 1 - p.a / p.m, dim = lf < .15 ? 2 : lf < .3 ? 1 : 0;
+      // a streak behind a fast star (a slow one needs none: the fading canvas leaves its trail)
+      if (p.f & TAIL && dim < (q < .5 ? p.f & ROCKET ? 2 : 0 : q < .7 ? 1 : 2) && p.a > .05 && p.vx * p.vx + p.vy * p.vy > 22500) { const pt = path(paths, p.c * 3 + dim), tt = p.f & ROCKET ? .025 : .045; pt.moveTo(p.x - p.vx * tt, p.y - p.vy * tt); pt.lineTo(p.x, p.y); }
+      if (p.f & HIST && p.hn) {
+        const n = p.h.length / 2; let b0 = -1, pt = null;
+        for (let j = 0; j < p.hn; j++) {
+          const b = (j * 3 / n | 0) + dim; if (b > 2) break;
+          const i2 = (p.hi - 1 - j + n) % n, x = p.h[i2 * 2], y = p.h[i2 * 2 + 1];
+          if (b !== b0) { const px = j ? p.h[((p.hi - j + n) % n) * 2] : p.x, py = j ? p.h[((p.hi - j + n) % n) * 2 + 1] : p.y; pt = path(paths, p.c * 3 + b); pt.moveTo(px, py); b0 = b; }
+          pt.lineTo(x, y);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    for (let k = 0; k < paths.length; k++) if (paths[k]) { ctx.strokeStyle = spr.line[k / 3 | 0][k % 3]; ctx.lineWidth = LW[k % 3] * U; ctx.stroke(paths[k]); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+    for (const p of P) {
+      const lf = 1 - p.a / p.m;
+      let a = lf < .3 ? lf / .3 * (.5 + rnd() * .5) : 1, s = p.s * (.5 + .5 * lf);
+      if (p.f & TWINK) { if (((now * 26 + p.tw) % 1) > .55) continue; path(dots, p.c * 2 + (a > .5 ? 0 : 1)).rect(p.x - s / 4, p.y - s / 4, s / 2, s / 2); continue; }
+      if (lf < .25 + (1 - q) * .4 && !(p.f & (ROCKET | POP))) { const r = Math.min(s / 5, 1.5); path(dots, p.c * 2 + 1).rect(p.x - r, p.y - r, r * 2, r * 2); continue; }
+      // a fresh burst fades in as it opens, so it never starts as a white ball
+      if (p.a < .12 && !(p.f & ROCKET)) { const y = p.a / .12; a *= y * y; s *= .5 + .5 * y; }
+      if (p.f & POP) { s = p.s * (.4 + lf); a = 1; }
+      if (p.f & STROBE && p.a > .4 && ((now * 15 + p.tw) % 1) > .5) a *= .08;
+      if (p.f & ROCKET) a = 1;
+      if (a < .02) continue;
+      const d = s * dpr + .5 | 0;
+      if (d < 4 || (q < .6 && p.tw < 1.2 - q && !(p.f & ROCKET))) { const r = Math.min(s / 4, 1.5); path(dots, p.c * 2 + (a > .5 ? 0 : 1)).rect(p.x - r, p.y - r, r * 2, r * 2); continue; }
+      const i = spr.lut[Math.min(64, d)], n = spr.as[i];
+      ctx.globalAlpha = a; ctx.drawImage(spr.atlas[p.c], spr.ax[i], 0, n, n, Math.round(p.x * dpr - n / 2), Math.round(p.y * dpr - n / 2), n, n);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 1;
+    for (let k = 0; k < dots.length; k++) if (dots[k]) { ctx.fillStyle = spr.dot[k >> 1][k & 1]; ctx.fill(dots[k]); }
+    // the sky darkens in the first 0.4 s; everything fades out over the last 0.7 s
+    const va = .5 * (1 - Math.pow(1 - Math.min(1, now / .4), 2));
+    const bg = `linear-gradient(rgba(3,6,20,${(va * 1.18).toFixed(2)}),rgba(3,6,20,${(va * .9).toFixed(2)}))`;
+    if (bg !== veil) cv.style.background = veil = bg;
+    if (now > D - .7) cv.style.opacity = Math.max(0, (D - now) / .7).toFixed(3);
+  };
+  // ---- the loop: real elapsed time, clamped, in steps of at most 1/30 s ----
+  let raf = 0, last = -1, over = false, res;
+  const done = new Promise(r => (res = r));
+  const stop = () => { if (over) return; over = true; cancelAnimationFrame(raf); removeEventListener('resize', size); cv.remove(); res(); };
+  const frame = ts => {
+    if (over) return;
+    if (!fx.isConnected) return stop();
+    const dt = last < 0 ? 1 / 60 : Math.min(.1, Math.max(0, (ts - last) / 1000));
+    if (last >= 0 && dt > .004) fmin = Math.min(fmin, dt);
+    last = ts;
+    avg += (dt - avg) * .25;
+    q = avg > Math.max(fmin * 1.35, .022) ? Math.max(.3, q - dt * 3) : avg < Math.max(fmin * 1.1, .018) ? Math.min(1, q + dt * .4) : q;
+    for (let n = Math.ceil(dt / .034) || 1, j = 0; j < n; j++) step(dt / n);
+    if (now >= D) return stop();
+    render(dt);
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  return { done, stop, get live() { return P.length; } };
+}
 function matchResultFx(won, o = {}) {
   if (o.stats) { const { stats, ...rest } = o; return statsThenFx(stats, won, () => rest.cards || []); }
   const old = document.getElementById('fx'); if (old) old.remove();
@@ -10178,8 +10500,10 @@ function matchResultFx(won, o = {}) {
 }
 async function winFx(fx, t, sleepT, reduce) {
   const w = document.createElement('div'); w.className = 'fxwin';
-  const shark = (big, i) => `<div class="fxs${big ? ' big' : ''}" style="animation-delay:${(i % 3) * -.19}s">${MARK}${big ? MARACA.replace('%S', 'l') + MARACA.replace('%S', 'r') + ARMS : ''}</div>`;
-  w.innerHTML = `<div class="fxt">${t.youWon}</div><div class="fxrow">${[0, 1, 2, 3, 4, 5].map(i => shark(i === 4, i)).join('')}</div>`;
+  // the outer sharks dance in mirrored pairs (the bottom row the other way round), the top middle one hops
+  const moves = ['fxdance', 'fxjump', 'fxdancem', 'fxdancem', '', 'fxdance'];
+  const shark = i => i === 4 ? `<div class="fxs big">${DANCER}${NOTE.replace('%S', 'l')}${NOTE.replace('%S', 'r')}</div>` : `<div class="fxs" style="animation-name:${moves[i]}">${MARK}</div>`;
+  w.innerHTML = `<div class="fxt">${t.youWon}</div><div class="fxrow">${[0, 1, 2, 3, 4, 5].map(shark).join('')}</div>`;
   fx.appendChild(w);
   // dance on the felt when a game table is showing, sized so all six sharks and the title stay inside it
   const felt = [...document.querySelectorAll('#felt, .utable, .ptable, .rboard, .tbboard, .brboard, .gnboard')].map(e => e.getBoundingClientRect()).find(r => r.width > 160 && r.height > 200);
@@ -10191,23 +10515,10 @@ async function winFx(fx, t, sleepT, reduce) {
   w.firstChild.style.fontSize = Math.min(title, box.width / 6.5) + 'px';
   if (reduce) { await sleepT(6200, true); return; }
   w.firstChild.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 600, easing: 'ease-out' });
-  const cols = ['#e8c36a', '#e23a34', '#fbf6ea', '#7fb0d6', '#8fd6a0'];
-  const burst = (x, y) => {
-    const c = cols[Math.random() * cols.length | 0];
-    for (let i = 0; i < 16; i++) {
-      const sp = document.createElement('i'); sp.className = 'spark'; sp.style.cssText = `left:${x}px;top:${y}px;background:${c};box-shadow:0 0 6px ${c}`;
-      fx.appendChild(sp);
-      const a = i / 16 * Math.PI * 2, d = 50 + Math.random() * 50;
-      sp.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d + 18}px) scale(.2)`, opacity: 0 }], { duration: 900 + Math.random() * 300, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'forwards' }).finished.then(() => sp.remove());
-    }
-  };
-  const W = innerWidth, H = innerHeight;
-  // about 6 s in all (13 bursts): half as long again as it first was
-  for (let i = 0; i < 13 && fx.isConnected; i++) {
-    burst(W * (.12 + Math.random() * .76), H * (.1 + Math.random() * .3));
-    await sleepT(380);
-  }
-  await sleepT(1250);
+  // fireworks over the whole screen, behind the title and the sharks; about 6 s, ending in a finale
+  // (a timer too, in case the browser stops drawing frames, e.g. while the app is in the background)
+  const show = fxFireworks(fx, { box, durationMs: 6200 });
+  await Promise.race([show.done, sleepT(7400)]); show.stop();
 }
 async function loseFx(fx, t, sleepT, reduce, o) {
   const W = innerWidth, H = innerHeight;
@@ -10298,7 +10609,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v129</p>
+    <p class="muted credit">v130</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
