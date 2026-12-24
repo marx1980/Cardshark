@@ -6,6 +6,8 @@ const BLINDS = [[10, 20], [15, 30], [25, 50], [40, 80], [50, 100], [75, 150], [1
 const B = 1048576;
 const enc = (cat, ks) => { let v = cat * B, m = 65536; for (let i = 0; i < 5; i++) { v += (ks[i] || 0) * m; m /= 16; } return v; };
 function deck() { const d = []; for (const s of SUITS) for (let r = 2; r <= 14; r++) d.push({ s, r }); return d; }
+const FULL = deck();                      // the 52 cards, for the bots' simulations (server/src/pokerbot.js)
+const key = c => c.s + c.r;
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function straightTop(mask) {
   if (mask & (1 << 14)) mask |= 2;
@@ -191,4 +193,4 @@ function view(st, me) {
     deck: undefined, muck: undefined };
   return out;
 }
-module.exports = { newMatch, startHand, act, discard, options, toCall, pot, alive, bot, view, evaluate, category, maxDraw, finish };
+module.exports = { FULL, key, inHand, newMatch, startHand, act, discard, options, toCall, pot, alive, bot, view, evaluate, category, maxDraw, finish };
