@@ -204,7 +204,7 @@ const Remi = (() => {
 })();
 
 // what one player may see, from their own chair (they are seat 0)
-function view(st, me) {
+Remi.view = function view(st, me) {
   const rotate = a => Array.from({ length: st.n }, (_, k) => a[(me + k) % st.n]);
   const hands = rotate(st.hands).map((h, i) => i === 0 ? h.map(c => ({ ...c })) : h.map(() => ({ id: 'x', hidden: true })));
   return { game: 'r', n: st.n, opts: st.opts, scores: rotate(st.scores), dealer: (st.dealer - me + st.n) % st.n, turn: (st.turn - me + st.n) % st.n,
@@ -214,6 +214,5 @@ function view(st, me) {
     winner: st.winner === null ? null : st.winner < 0 ? st.winner : (st.winner - me + st.n) % st.n,
     remi: st.remi, result: st.result && { ...st.result, winner: st.result.winner < 0 ? st.result.winner : (st.result.winner - me + st.n) % st.n, pts: rotate(st.result.pts) },
     round: st.round, matchOver: st.matchOver, nextMeld: st.nextMeld };
-}
-Remi.view = view;
-module.exports = Remi;
+};
+if (typeof module !== 'undefined') module.exports = Remi;

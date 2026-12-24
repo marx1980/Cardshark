@@ -289,7 +289,7 @@ const AI = (() => {
       }
     }
     const means = vals.map(v => v.reduce((x, y) => x + y, 0) / v.length);
-    if (opts.withValues) return { legal, means };
+    if (opts.withValues) return { legal, means, n: vals[0].length };
     return legal[means.indexOf(Math.max(...means))];
   }
 
@@ -356,12 +356,12 @@ const AI = (() => {
     // trump pull: the caller's partner leads the king or ober of trumps so the caller's jack can take the next opponent's trump
     if (pos === 0 && partnerCalled && !naMus && !jackOut && !iHaveJack && oppsMayTrump) {
       const kq = legal.filter(c => c.s === T && (c.r === 'K' || c.r === 'O'));
-      if (kq.length) return { pick: kq.find(c => c.r === 'K') || kq[0] };
+      if (kq.length) return { pick: kq.find(c => c.r === 'K') || kq[0], rule: 'pull' };
     }
     // pad: partner's plain ace is winning, drop my 10 of that suit on it
     if (curW && curW.seat === partnerSeat && curW.card.s !== T && curW.card.r === 'A') {
       const ten = legal.find(c => c.s === curW.card.s && c.r === '10');
-      if (ten) return { pick: ten };
+      if (ten) return { pick: ten, rule: 'pad' };
     }
     // bank: partner's trick is safe and I hold the top two of a suit, drop the top one
     if (curW && curW.seat === partnerSeat) {
@@ -370,7 +370,7 @@ const AI = (() => {
       if (safe) for (const c of legal) {
         if (c.s === T || pts(c) < 10 || !isMaster(c)) continue;
         const next = hand.filter(x => x.s === c.s && x.id !== c.id).sort((x, y) => str(y) - str(x))[0];
-        if (next && !unk.some(y => y.s === c.s && str(y) > str(next))) return { pick: c };
+        if (next && !unk.some(y => y.s === c.s && str(y) > str(next))) return { pick: c, rule: 'bank' };
       }
     }
     let cand = legal;
