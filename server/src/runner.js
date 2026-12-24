@@ -4,9 +4,11 @@ const E = require('./engine.js');
 const AI = require('./ai.js');
 const { makeView, rotSeat } = require('./view.js');
 const Poker = require('./poker.js');
+const PokerAI = require('./pokerbot.js');
 const Remi = require('./remi.js');
 const RemiAI = require('./remibot.js');
 const Unico = require('./unico.js');
+const UnicoAI = require('./unicobot.js');
 const Tablic = require('./tablic.js');
 const Bridge = require('./bridge.js');
 const Gin = require('./gin.js');
@@ -153,7 +155,7 @@ class Runner {
     async pokerMatch() {
       let resumed = !!this.saved;
       const st = this.st = resumed ? deser(this.saved.st) : Poker.newMatch(this.opts);
-      this.saved = null;
+      this.saved = null; this.pokerModel = {};
       if (!resumed) st.seats = Array.from({ length: st.n }, (_, i) => ({ ...st.seats[i], name: this.io.name ? this.io.name(i) : '' }));
       while (Poker.alive(st).length > 1) {
         if (!resumed || st.street === 'show') {
@@ -167,7 +169,8 @@ class Runner {
           const request = st.street === 'draw'
             ? { kind: 'pokerDraw', variant: st.variant, max: Poker.maxDraw(st.seats[seat].hand), handSize: st.seats[seat].hand.length }
             : { kind: 'pokerAction', variant: st.variant, street: st.street, options: Poker.options(st, seat), toCall: Poker.toCall(st, seat), pot: Poker.pot(st), minRaise: Poker.options(st, seat).minTo, maxRaise: Poker.options(st, seat).maxTo };
-          let a = await this.getAction(seat, request, () => Poker.bot(st, seat));
+          let a = await this.getAction(seat, request, () => this.pokerBot(st, seat));
+          const preflop = st.street === 'pre' || st.street === 'bet1', drawing = st.street === 'draw';
           try {
             if (st.street === 'draw') Poker.discard(st, seat, Array.isArray(a.draw) ? a.draw : Array.isArray(a.discard) ? a.discard : Array.isArray(a.indices) ? a.indices : (() => { throw Error('draw'); })());
             else Poker.act(st, seat, { action: a.action || a.kind || a.move || a.act, to: a.to });
@@ -176,6 +179,7 @@ class Runner {
             if (st.street === 'draw') Poker.discard(st, seat, a.draw || []);
             else Poker.act(st, seat, { action: a.action, to: a.to });
           }
+          if (!drawing && st.seats[seat].last) PokerAI.observe(this.pokerModel, st, seat, st.seats[seat].last.a, preflop);
           this.emit({ k: 'action', seat, action: st.seats[seat].last, street: st.street });
         }
         this.turn = null;
@@ -187,6 +191,16 @@ class Runner {
         await this.checkpoint('handEnd'); await this.io.waitNext(5000);
       }
       const winner = Poker.alive(st)[0]; this.emit({ k: 'matchEnd', winner }); return winner;
+    }
+
+    // a bot's Poker move: the app's bots at this seat's level (the Cardshark reads every player's betting through the match)
+    pokerBot(st, seat) {
+      const lv = this.io.level(seat) || 'average';
+      try {
+        if (st.street === 'draw') return { draw: PokerAI.discards(st, seat, lv) };
+        const d = PokerAI.decide(st, seat, lv, this.pokerModel);
+        return { action: d.a, to: d.to };
+      } catch (_) { return Poker.bot(st, seat); }
     }
 
     async remiMatch() {
@@ -271,19 +285,19 @@ class Runner {
         while (st.winner === null) {
           if (st.mustChooseColor !== null && st.mustChooseColor !== undefined) {
             const p = st.mustChooseColor; this.turn = p; this.emit({ k: 'turn', seat: p });
-            const a = await this.getAction(p, { kind: 'unoColor', colors: Unico.COLORS[st.side] }, () => Unico.bot(st, p));
+            const a = await this.getAction(p, { kind: 'unoColor', colors: Unico.COLORS[st.side] }, () => ({ color: UnicoAI.bestColor(st, p) }));
             const color = Unico.COLORS[st.side].includes(a.color) ? a.color : Unico.bestColor(st, p);
             st.color = color; st.mustChooseColor = null; this.emit({ k: 'color', seat: p, color }); continue;
           }
           if (st.pendingChallenge) {
             const p = st.pendingChallenge.to; this.turn = p; this.emit({ k: 'turn', seat: p });
-            const a = await this.getAction(p, { kind: 'unoChallenge', from: relSeat(st.pendingChallenge.from, p, st.n), cards: st.pendingChallenge.k }, () => Unico.bot(st, p));
+            const a = await this.getAction(p, { kind: 'unoChallenge', from: relSeat(st.pendingChallenge.from, p, st.n), cards: st.pendingChallenge.k }, () => ({ challenge: UnicoAI.challenge(st, p, this.io.level(p)) }));
             Unico.resolveChallenge(st, a.challenge === true || a.action === 'challenge'); this.emit({ k: 'challenge', seat: p }); continue;
           }
           const p = st.turn; this.turn = p; this.emit({ k: 'turn', seat: p }); await this.checkpoint('turn');
           const catchTargets = st.hands.map((_, q) => q).filter(q => q !== p && st.hands[q].length === 1 && !st.uno[q]);
           const catchTargetView = catchTargets.map(q => relSeat(q, p, st.n));
-          const a = await this.getAction(p, { kind: 'unico', legal: Unico.legal(st, p).map(c => c.id), canDraw: true, pending: st.pending, side: st.side, catchTargets: catchTargetView }, () => Unico.bot(st, p));
+          const a = await this.getAction(p, { kind: 'unico', legal: Unico.legal(st, p).map(c => c.id), canDraw: true, pending: st.pending, side: st.side, catchTargets: catchTargetView }, () => UnicoAI.move(st, p, this.io.level(p)));
           if ((a.action === 'uno' || a.callUno) && st.hands[p].length === 1 && !st.uno[p]) {
             Unico.callUno(st, p); this.emit({ k: 'uno', seat: p }); continue;
           }
@@ -295,7 +309,7 @@ class Runner {
           if ((a.action === 'draw' || a.draw) && !st.pending) {
             const d = Unico.drawTurn(st, p); this.emit({ k: 'draw', seat: p, count: d.cards.length });
             if (d.playable && !d.ended) {
-              const next = await this.getAction(p, { kind: 'unicoDrawn', legal: [d.playable.id], card: d.playable.id }, () => Unico.bot(st, p));
+              const next = await this.getAction(p, { kind: 'unicoDrawn', legal: [d.playable.id], card: d.playable.id }, () => UnicoAI.playDrawn(st, p, d.playable, this.io.level(p)));
               if (next.action === 'play' && next.card === d.playable.id) {
                 const sevenTarget = this.io.isHuman(p) && Number.isInteger(next.sevenTarget) ? absSeat(next.sevenTarget, p, st.n) : next.sevenTarget;
                 try { Unico.play(st, p, d.playable.id, next.color || Unico.bestColor(st, p), sevenTarget); played = true; if (next.uno) Unico.callUno(st, p); }
@@ -317,6 +331,7 @@ class Runner {
             if (a.uno === true) Unico.callUno(st, p);
           }
           this.emit({ k: 'play', seat: p });
+          if (played) await this.unicoCatchWindow(st, p);
           if (played && st.winner === null && this.opts.jumpIn && !st.pendingChallenge && !st.pending) await this.unicoJumpWindow(st);
         }
         this.turn = null; this.emit({ k: 'handEnd', result: st.result, over: st.matchOver });
@@ -324,6 +339,22 @@ class Runner {
         await this.checkpoint('handEnd');
       }
     }
+
+  // a player who is down to one card without calling it: a bot may still call it in time, or another bot may catch it (as in the app)
+  async unicoCatchWindow(st, p) {
+    if (st.winner !== null || st.hands[p].length !== 1 || st.uno[p]) return;
+    if (!this.io.isHuman(p) && Math.random() < 0.3) { Unico.callUno(st, p); this.emit({ k: 'uno', seat: p }); return; }
+    let by = -1, best = Infinity;
+    for (let q = 0; q < st.n; q++) {
+      if (q === p || this.io.isHuman(q) || (st.eliminated && st.eliminated[q]) || !UnicoAI.catches(this.io.level(q))) continue;
+      const ms = UnicoAI.catchMs(this.io.level(q)) * (0.8 + Math.random() * 0.5);
+      if (ms < best) { best = ms; by = q; }
+    }
+    if (by < 0) return;
+    await this.io.sleep(Math.min(best, 1200));
+    if (st.winner !== null || st.hands[p].length !== 1 || st.uno[p]) return;
+    Unico.catchUno(st, p); this.emit({ k: 'catch', seat: p, by });
+  }
 
   async unicoJumpWindow(st) {
     if (st.winner !== null || !st.opts.jumpIn) return;
