@@ -189,6 +189,16 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 ## v125 — Trešeta signals only with four players online
 - The server (`tresetaHand`) offers and records Knock/Slide/Last-card only when four play; the app also ignores a signal in a two-player game. Offline already did both.
 
+## v127 — second full review: seven fixes
+- **Win/loss animation**: `#fx` is now `z-index:80`, above every game screen (they are 20) and their flying cards, so it shows in every game; it runs about 50% longer (win ≈6 s: 13 bursts; loss: every step ×1.5). With reduced motion the result text stays up as long instead of 0.12 s. Online L'Unico, Poker and Remi now play it too (the shark eats the top discard / the board cards on a loss).
+- **One result sheet**: `statsThenFx` no longer opens the button-less preview; the animation plays first and the caller then opens the full match sheet once (offline, online and every module through `api.fx(..., { stats })`).
+- **Solitaire sideways**: when the top row would leave the tableau no room (`H − tabY − ch < 1.2·ch`), `layout()` puts stock over waste in a side column and the foundations two by two in the other (`G.side`, `G.y`), the tableau starts at the top, and draw-three fans downwards; sideways CSS moves the bottom buttons to a column on the right.
+- **L'Unico**: the +4/+? challenge and seven-swap sheets (`askSheet`) are answered by a bot after the takeover time (challenge as Average, swap with the fewest cards), so a bot playing for you never stalls there.
+- **Pop-up notes** (`toast`): in a `#toasts` stack under the top bar instead of above the hand; several at once stack downwards.
+- **Trešeta** (`tSane`, both copies): when the partner is winning but an opponent still to play, not known void, may hold a higher card of the suit, bots keep their aces (unless the ace is the top card left of the suit). Pro: 24 such aces in 250 hands before (9 lost), 0 after; 4,000 hands rule on vs off: 64,119 vs 63,881 thirds (noise).
+- **Online Briškula**: `server/src/ai.js` `pro()` got the app's rule against opening with a plain ace or three while the stock has 8+ cards (Pro opened so in 15% of early leads, Cardshark 7%; now 0).
+- **Poker sideways**: `PokerUI.spotsFor(n)` gives sideways seat spots held against the table edges (`.pseat.el/.er`) and the top edge, with smaller middle cards, so no seat touches the board or pot; upright 4–6 player side seats moved down to 57%. Online Poker uses the same spots.
+
 ## v129 — Trešeta: keep master cards when out of the led suit
-- `tSane` (both copies): when a bot can't follow suit it never discards a master card (a 3, or a 2/ace whose higher cards are all played or in its hand) if it has any other card. `Engine.setTDiscard(false)` turns it off for simulations.
-- Before: Cardshark threw a master in 18% of such discards. Head to head, rule on vs off: Cardshark 10,029 vs 9,514 points (1,500 hands), Pro 13,348 vs 12,802 (2,000 hands).
+- `tSane` (both copies): when a bot can't follow suit it discards a card that is neither a master (a 3, or a 2/ace whose higher cards are all played or in its hand) nor, onto the opponents' trick, an ace. With no such card the player chooses as before. `Engine.setTDiscard(false)` turns it off for simulations.
+- Before: Cardshark threw a master in 18% of such discards. Head to head on top of v127's rules, on vs off: Cardshark 29,572 vs 29,295 points (4,500 hands), Pro 20,011 vs 19,327 (3,000 hands).

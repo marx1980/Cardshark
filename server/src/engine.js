@@ -508,10 +508,21 @@ const Engine = (() => {
     if (T_DISCARD && !hand.some(c => c.s === st.trick[0].card.s)) {
       const seenOrMine = id => st.seen.has(id) || hand.some(c => c.id === id);
       const master = c => !T_SEQ.some(r => T_ORDER[r] > tStr(c) && !seenOrMine('b' + c.s + r));
-      legal = keep(c => !master(c));
+      const oppWins = teamOf(st, st.trick[tWinnerIdx(st.trick)].seat) !== me;
+      // throw a card that is neither a master nor (onto the opponents' trick) an ace; with none, let the player choose
+      const plain = legal.filter(c => !master(c) && !(oppWins && c.r === 'A'));
+      if (plain.length) legal = plain;
     }
     const w = st.trick[tWinnerIdx(st.trick)], led = st.trick[0].card.s;
-    if (teamOf(st, w.seat) === me) return legal;
+    if (teamOf(st, w.seat) === me) {
+      // partner is winning, but an opponent still to play (not known to be out of the suit) may hold a higher card
+      // of it: an ace dropped on the trick could go to them, so keep it unless it is itself the top card left of the suit
+      const known = id => st.seen.has(id) || hand.some(c => c.id === id);
+      const higherOut = str => T_SEQ.some(r => T_ORDER[r] > str && !known('b' + led + r));
+      const oppsAfter = roundFrom(st, st.leader).slice(pos + 1).filter(s => teamOf(st, s) !== me && !st.void[s][led]);
+      if (!oppsAfter.length || !higherOut(tStr(w.card))) return legal;
+      return keep(c => c.r !== 'A' || (c.s === led && !higherOut(tStr(c))));
+    }
     const beats = c => c.s === led && tStr(c) > tStr(w.card);
     if (pos === st.seats.length - 1 && sum(st.trick, t => tThirds(t.card)) >= 3 && legal.some(beats)) return legal.filter(beats);
     return keep(c => c.r !== 'A' || beats(c));
