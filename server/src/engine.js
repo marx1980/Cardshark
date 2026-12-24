@@ -489,8 +489,11 @@ const Engine = (() => {
   // Marko's Trešeta rules for every bot above Novice (and the players Cardshark imagines):
   // never lead an ace while its 3 or 2 may still sit with an opponent; never hand the opponents an ace that does not win;
   // last to play with a point (an ace or three bele) on the opponents' trick, take it.
+  // when out of the led suit, never throw away a master card (it would win a trick later).
   let T_RULES = true;
   const setTRules = v => { T_RULES = v; };
+  let T_DISCARD = true;
+  const setTDiscard = v => { T_DISCARD = v; };
   function tSane(st, seat, legal) {
     if (!T_RULES || legal.length < 2) return legal;
     const hand = st.hands[seat], me = teamOf(st, seat), pos = st.trick.length;
@@ -500,6 +503,15 @@ const Engine = (() => {
       const opps = st.seats.filter(s => teamOf(st, s) !== me);
       const exposed = c => c.r === 'A' && ['3', '2'].some(r => !known('b' + c.s + r)) && opps.some(o => !st.void[o][c.s]);
       return keep(c => !exposed(c));
+    }
+    // out of the led suit: keep the master cards (a 3, or a 2 or ace whose higher cards are gone), each is a sure trick later
+    if (T_DISCARD && !hand.some(c => c.s === st.trick[0].card.s)) {
+      const seenOrMine = id => st.seen.has(id) || hand.some(c => c.id === id);
+      const master = c => !T_SEQ.some(r => T_ORDER[r] > tStr(c) && !seenOrMine('b' + c.s + r));
+      const oppWins = teamOf(st, st.trick[tWinnerIdx(st.trick)].seat) !== me;
+      // throw a card that is neither a master nor (onto the opponents' trick) an ace; with none, let the player choose
+      const plain = legal.filter(c => !master(c) && !(oppWins && c.r === 'A'));
+      if (plain.length) legal = plain;
     }
     const w = st.trick[tWinnerIdx(st.trick)], led = st.trick[0].card.s;
     if (teamOf(st, w.seat) === me) {
@@ -572,7 +584,7 @@ const Engine = (() => {
     shuffle, setDealRng, teamOf, nextSeat, roundFrom,
     B_RANKS, bDeck, bNew, bDeal, bOrder, bToPlay, bBeats, bWinnerIdx, bPlay, bFinishTrick, bHandOver, bPoints, bAI,
     H_KEYS, hDeck, hStr, hPts, hNew, hDeal, hAIBid, hBid, hFindDecls, hLegal, hWinnerIdx, hToPlay, hPlay, hFinishTrick, hHandOver, hScoreHand, hMatchWinner, hAI, hBidValue, hBelaEligible, hAIBela,
-    tStr, tThirds, tNew, tDeal, tToPlay, tLegal, tWinnerIdx, tPlay, tFinishTrick, tHandOver, tScoreHand, tMatchWinner, tAI, tFindAkuze, tAISignal, tSane, setTRules
+    tStr, tThirds, tNew, tDeal, tToPlay, tLegal, tWinnerIdx, tPlay, tFinishTrick, tHandOver, tScoreHand, tMatchWinner, tAI, tFindAkuze, tAISignal, tSane, setTRules, setTDiscard
   };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

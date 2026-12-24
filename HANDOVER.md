@@ -198,3 +198,7 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 - **Trešeta** (`tSane`, both copies): when the partner is winning but an opponent still to play, not known void, may hold a higher card of the suit, bots keep their aces (unless the ace is the top card left of the suit). Pro: 24 such aces in 250 hands before (9 lost), 0 after; 4,000 hands rule on vs off: 64,119 vs 63,881 thirds (noise).
 - **Online Briškula**: `server/src/ai.js` `pro()` got the app's rule against opening with a plain ace or three while the stock has 8+ cards (Pro opened so in 15% of early leads, Cardshark 7%; now 0).
 - **Poker sideways**: `PokerUI.spotsFor(n)` gives sideways seat spots held against the table edges (`.pseat.el/.er`) and the top edge, with smaller middle cards, so no seat touches the board or pot; upright 4–6 player side seats moved down to 57%. Online Poker uses the same spots.
+
+## v129 — Trešeta: keep master cards when out of the led suit
+- `tSane` (both copies): when a bot can't follow suit it discards a card that is neither a master (a 3, or a 2/ace whose higher cards are all played or in its hand) nor, onto the opponents' trick, an ace. With no such card the player chooses as before. `Engine.setTDiscard(false)` turns it off for simulations.
+- Before: Cardshark threw a master in 18% of such discards. Head to head on top of v127's rules, on vs off: Cardshark 29,572 vs 29,295 points (4,500 hands), Pro 20,011 vs 19,327 (3,000 hands).
