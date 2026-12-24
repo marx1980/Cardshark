@@ -122,7 +122,7 @@ class Runner {
     if (g === 'l') return this.unicoMatch();
     if (this.mod) return this.mod.run(this);
     if (g === 'b') this.st = E.bNew({ players: o.players || 4, solo: !!o.solo, double: !!o.double, target: o.target || 3, reveal: false });
-    else if (g === 't') this.st = E.tNew({ players: o.players || 4, target: o.target || 41, akuze: o.akuze !== false, longNap: !!o.longNap, thirdsToLast: !!o.thirdsToLast, signals: o.signals !== false, clockwise: !!o.clockwise });
+    else if (g === 't') this.st = E.tNew({ players: o.players || 4, target: o.target || 41, akuze: o.akuze !== false, longNap: !!o.longNap, nameMiss: !!o.nameMiss, thirdsToLast: !!o.thirdsToLast, signals: o.signals !== false, clockwise: !!o.clockwise });
     else this.st = E.hNew({ target: o.target || 1001 });
     let cont = null;
     if (this.saved) { this.st = deser(this.saved.st); cont = this.saved.at; this.saved = null; }

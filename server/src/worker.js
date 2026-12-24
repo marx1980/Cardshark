@@ -100,7 +100,7 @@ function cleanOptsGame(game, o) {
   const players = +o.players === 2 ? 2 : 4;
   const activeSeats = players === 2 ? [0, 2] : [0, 1, 2, 3];
   const flag = (k, d) => typeof o[k] === 'boolean' ? o[k] : d;
-  return { players, activeSeats, target, akuze: flag('akuze', true), longNap: flag('longNap', false), thirdsToLast: flag('thirdsToLast', false), signals: flag('signals', true), clockwise: flag('clockwise', false) };
+  return { players, activeSeats, target, akuze: flag('akuze', true), longNap: flag('longNap', false), nameMiss: flag('nameMiss', false), thirdsToLast: flag('thirdsToLast', false), signals: flag('signals', true), clockwise: flag('clockwise', false) };
 }
 const nearestLevel = (g, r) => LEVELS.reduce((a, b) => Math.abs(TIER[g][b] - r) < Math.abs(TIER[g][a] - r) ? b : a);
 

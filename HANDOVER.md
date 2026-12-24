@@ -214,3 +214,8 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 - **Ulti** (`_src/ulti-ui.js`): marriages stay in the contract strip as pills next to each player's tricks; tapping the strip in play opens `declSheet()` with each player's K + felső and 20/40.
 - **Preferans** (`_src/pref-ui.js`): an announced "No aces" stays in the strip as a badge.
 - **Bridge** (`_src/bridge-ui.js`): once there's a contract the strip ends with a "Lic."/"Bids" pill; tapping the strip opens the whole auction (`auctionSheet`, same grid as during bidding via `aucGrid`). CSS: `.sheet .brgrid` for the light sheet, and `.brgrid span b` so suit symbols inside bids keep their size and red colour (they were 12px and grey on every bid grid).
+
+## v132 — Trešeta: three of a kind can name its missing suit
+- Local rule `nameMiss` (settings: "Tri iste: boja koja fali" / "Three of a kind: missing suit", `S.tNameMiss`, off by default). When on, `tFindAkuze` (both copies) adds `miss` (the missing suit) to a three-of-a-kind akuža; the bubble and the declarations sheet say "tri asa (fale Kupe)" / "three aces (no Cups)" (`akuzaLabel`), and the sheet shows the three cards. Off, the object has no `miss`, so online views don't carry it either.
+- Bots and the hint use it: `determinize` (both copies) puts the three named cards in the declarer's hand, like four of a kind and napolitana.
+- Online: `worker.js` allows the `nameMiss` flag and `runner.js` passes it to `tNew`; the app sends `S.tNameMiss` when creating a table.

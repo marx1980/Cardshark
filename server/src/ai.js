@@ -158,6 +158,7 @@ const AI = (() => {
     if (g === 't' && st.akuze) for (const s of st.seats) if (s !== viewer) for (const d of st.akuze[s]) {
       if (d.type === 'napolitana') ['A', '2', '3'].forEach(r => { fixed['b' + d.s + r] = s; });
       if (d.type === 'four') [0, 1, 2, 3].forEach(x => { fixed['b' + x + d.r] = s; });
+      if (d.type === 'three' && d.miss !== undefined) [0, 1, 2, 3].filter(x => x !== d.miss).forEach(x => { fixed['b' + x + d.r] = s; });
     }
     if (g === 't' && st.public) for (const id of st.public) if (!fixed[id]) { const s = st.seats.find(x => x !== viewer); fixed[id] = s; }
     const stockFixed = (g === 'b' && st.stock && st.stock.length) ? st.stock[0] : null; // the face-up briškula
