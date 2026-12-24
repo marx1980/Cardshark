@@ -103,7 +103,8 @@ const PileUI = (() => {
       st.piles[w].push(...shuffle(st.center.map(x => x.c))); st.center = []; st.turn = w; st.seq++;
     },
     botWants(st, lv) { const P = BOT[lv] || BOT.average, top = st.center[st.center.length - 1]; if (Slap.slappable(st)) return true; return !!top && top.c.r >= 12 && Math.random() < P.miss; },
-    reaction: lv => { const P = BOT[lv] || BOT.average; return P.lo + Math.random() * (P.hi - P.lo); },
+    // drawn afresh for every card: most reactions sit in the middle of the level's range, and about one in ten is a slow one (distracted)
+    reaction: lv => { const P = BOT[lv] || BOT.average, u = (Math.random() + Math.random()) / 2; return P.lo + u * (P.hi - P.lo) + (Math.random() < 0.1 ? 250 + Math.random() * 450 : 0); },
   };
 
   // ---------------------------------------------------------------- texts

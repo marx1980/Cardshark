@@ -241,4 +241,4 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 - Both in `_src/pile-ui.js` (`PileUI`, embedded by tools/embed.py): pure rules `PileUI.War` / `PileUI.Slap` (node-requirable) plus one screen `#pile`. Game codes `w`, `j`; tiles `#goW`, `#goJ`, no online button (real-time slapping does not fit the server's turn model).
 - Options: War `S.wPlayers` 2–4, `S.wDown` 1|3 face-down cards in a war, `S.wLen` 0 (to the end) | 100 | 50 rounds, `S.wAuto` Auto button. Slapjack `S.jLevel`, `S.jPlayers` 2–4, `S.jPairs` off|on (pairs slappable too).
 - Dealer: random first, then one seat on each new game (`S.wDealer`, `S.jDealer`). Saves `S.warSave` / `S.slapSave`; stats `S.warStats` by player count, `S.slapStats` by level.
-- Slapjack bot levels are reaction times (novice 950–1500 ms … cardshark 270–430 ms) plus a chance of slapping a queen or king by mistake (12%, 5%, 1.5%, 0).
+- Slapjack bot levels are reaction times (novice 950–1500 ms … cardshark 270–430 ms) (drawn afresh per card, middle-weighted, about 1 in 10 slower by 250–700 ms) plus a chance of slapping a queen or king by mistake (12%, 5%, 1.5%, 0).
