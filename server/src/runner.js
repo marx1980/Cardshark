@@ -15,7 +15,8 @@ const Gin = require('./gin.js');
 const Pref = require('./pref.js');
 const Ulti = require('./ulti.js');
 const Snaps = require('./snaps.js');
-const MODS = { a: Tablic, c: Bridge, f: Pref, i: Ulti, n: Snaps };   // games that bring their own rules, views and match loop
+const Pile = require('./pile.js');
+const MODS = { a: Tablic, c: Bridge, f: Pref, i: Ulti, n: Snaps, w: Pile, j: Pile };   // games that bring their own rules, views and match loop
 
 const PACE = { bot: 800, trick: 1800, deal: 700, decl: 3200, akuza: 1600, called: 1100 };
 const relSeat = (seat, viewer, n) => ((seat - viewer) % n + n) % n;
@@ -60,6 +61,8 @@ class Runner {
   // io: { sleep(ms), send(seat, msg), ask(seat, req) -> Promise<answer|null>, level(seat), waitNext(ms), isHuman(seat) }
   constructor(game, opts, io, saved = null) { this.game = game; this.opts = opts; this.io = io; this.st = null; this.turn = null; this.saved = saved; this.mod = (game === 'r' && opts && opts.variant === 'gin') ? Gin : (MODS[game] || null); }
   // a checkpoint the table keeps in storage, so a restarted server can carry on from here
+  // a message outside the turn order (Slapjack's slaps), passed to the game's own handler
+  onAct(seat, m) { if (this.actHandler) this.actHandler(seat, m); }
   async checkpoint(at) { if (this.io.save) await this.io.save({ at, st: ser(this.st), turn: this.turn }); }
 
   emit(ev) {
