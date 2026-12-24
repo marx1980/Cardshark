@@ -75,6 +75,7 @@ Remi is a 2–6 player rummy game (Croatian: Remi, sometimes spelled Remmi). It 
 - Everything is in `index.html` (~5.2k lines, no build). Sections are separate `<script>` blocks: ENGINE (`Engine`, aliased `E`), AI TIERS (`AI`), deck art, `Cards`, Solitaire, Uno + `UnoUI`, Poker + `PokerUI`, Remi + `RemiUI`, Bela/Briškula/Trešeta, online `net`, `STR` (strings, hr/en), main UI.
 - Function names repeat across modules (e.g. two `showHint`, two `build();` lines). Match unique context when patching.
 - Version bump on every release: `${t.credit} · vNN` in `index.html` and `const V = 'cardshark-vNN'` in `sw.js` (the service worker cache).
+- Since v134 the service worker serves every file from the cache (opening the app fetches only `sw.js`). Phones get a new release only when `V` in `sw.js` changes: the new worker downloads `index.html` and keeps unchanged files (304), and the page reloads into it on the home screen. A new file the app needs must go in `SHELL`.
 - Online play: `server/` (Cloudflare Worker, `deploy-server.yml`). The hint is hidden when `G.online`.
 
 ## Testing that worked
