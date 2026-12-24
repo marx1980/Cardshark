@@ -236,3 +236,9 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 - Variant: Austrian two-handed Schnapsen as on pagat.com (20 cards A X K O U, 66, game points 1/2/3, 7 to win). Marriages are shown automatically when a king or over is led with its partner in hand. Exchange of the trump under and closing need at least 2 cards in the stock (trump card included). Options: `target` 7|11, `claim` auto (the deal ends as soon as someone has 66) | manual (66! button on your turn, points hidden, false call gives the opponent 2 or 3).
 - Bots: novice (heuristic, 35% random), average (heuristic `hPlay`, never closes), pro (16 sampled deals with heuristic play-outs, may close), cardshark (40 sampled deals, exact search once the stock is closed or used up). Bot-vs-bot: average beat novice 80% of 200 matches, pro beat average 93% of 200; cardshark beat pro in 57% of 120 matches (and 57% of 300 single deals).
 - Client keys: `S.nLevel`, `S.sn_target`, `S.sn_claim`, saves `S.snapsSave`, stats `S.snapsStats`, last-trick toggle `last_n`, rules key `n`. Online needs the server redeployed.
+
+## v138 – War (Rat) and Slapjack (offline only)
+- Both in `_src/pile-ui.js` (`PileUI`, embedded by tools/embed.py): pure rules `PileUI.War` / `PileUI.Slap` (node-requirable) plus one screen `#pile`. Game codes `w`, `j`; tiles `#goW`, `#goJ`, no online button (real-time slapping does not fit the server's turn model).
+- Options: War `S.wPlayers` 2–4, `S.wDown` 1|3 face-down cards in a war, `S.wLen` 0 (to the end) | 100 | 50 rounds, `S.wAuto` Auto button. Slapjack `S.jLevel`, `S.jPlayers` 2–4, `S.jPairs` off|on (pairs slappable too).
+- Dealer: random first, then one seat on each new game (`S.wDealer`, `S.jDealer`). Saves `S.warSave` / `S.slapSave`; stats `S.warStats` by player count, `S.slapStats` by level.
+- Slapjack bot levels are reaction times (novice 950–1500 ms … cardshark 270–430 ms) plus a chance of slapping a queen or king by mistake (12%, 5%, 1.5%, 0).
