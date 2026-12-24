@@ -1,7 +1,7 @@
 // Cardshark offline cache. Everything is served from the phone's cache, so opening the app downloads nothing
 // but this small file, which the browser checks for changes. A new version (a new V below) installs in the
 // background: it downloads index.html again and keeps every other file the server says is unchanged (304).
-const V = 'cardshark-v135';
+const V = 'cardshark-v137';
 const SHELL = ['index.html', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/mark.svg', 'icons/wordmark.png', 'cards/triestine.webp', 'cards/trevisane.webp', 'cards/trevisane2.webp', 'cards/bergamasche.webp', 'cards/spanish.webp', 'cards/hungarian.webp', 'cards/doppeldeutsche.webp', 'cards/english.webp'];
 const FRESH = ['index.html', 'manifest.webmanifest']; // always downloaded again with a new version
 
