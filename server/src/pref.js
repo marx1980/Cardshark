@@ -44,8 +44,18 @@ const Pref = (() => {
     st.hands = [d.splice(0, 10), d.splice(0, 10), d.splice(0, 10)]; st.talon = d;
     for (const h of st.hands) h.sort(sortCards);
     st.phase = 'bid'; st.turn = next(st.dealer); st.log = []; st.passed = [false, false, false]; st.high = null; st.declarer = -1; st.contract = null;
-    st.whist = [null, null, null]; st.trick = []; st.won = [0, 0, 0]; st.last = null; st.raspasy = false; st.result = null; st.played = 0;
+    st.whist = [null, null, null]; st.trick = []; st.won = [0, 0, 0]; st.last = null; st.raspasy = false; st.result = null; st.played = 0; st.gone = []; st.voids = [[], [], []]; st.discarded = [];
     if (isG(st)) resetG(st);
+  }
+  // what everyone at the table has seen: cards played, and who has shown out of a suit
+  function noteCard(st, seat, card, trump) {
+    if (!st.gone) st.gone = [];
+    if (!st.voids) st.voids = [[], [], []];
+    if (st.trick.length) {
+      const lead = st.trick[0].card.s, v = st.voids[seat];
+      if (card.s !== lead) { if (!v.includes(lead)) v.push(lead); if (trump && card.s !== trump && !v.includes(trump)) v.push(trump); }
+    }
+    st.gone.push(card.id);
   }
   const sortCards = (a, b) => SUITS.indexOf(a.s) - SUITS.indexOf(b.s) || a.r - b.r;
   const defenders = st => [next(st.declarer), next(next(st.declarer))];
@@ -90,6 +100,7 @@ const Pref = (() => {
       if (kind !== 'discard' || !Array.isArray(a.ids) || a.ids.length !== 2 || a.ids[0] === a.ids[1]) fail('discard');
       const h = st.hands[seat];
       if (!a.ids.every(id => h.some(c => c.id === id))) fail('card');
+      st.discarded = h.filter(c => a.ids.includes(c.id));
       st.hands[seat] = h.filter(c => !a.ids.includes(c.id)); st.phase = 'declare';
       return { act: 'discard' };
     }
@@ -112,6 +123,7 @@ const Pref = (() => {
       const h = st.hands[seat], card = h.find(c => c.id === a.card);
       if (!card) fail('card');
       if (!legalPlays(h, st.trick, curTrump(st)).some(c => c.id === card.id)) fail('follow');
+      noteCard(st, seat, card, curTrump(st));
       st.hands[seat] = h.filter(c => c !== card); st.trick.push({ seat, card });
       if (st.trick.length < 3) { st.turn = next(seat); return { act: 'play', card }; }
       const winner = trickWinner(st.trick, curTrump(st));
@@ -368,7 +380,8 @@ const Pref = (() => {
         const h = st.hands[seat], card = h.find(c => c.id === a.card), b = B[st.contract];
         if (!card) fail('card');
         if (!legalPlays(h, st.trick, trumpG(b)).some(c => c.id === card.id)) fail('follow');
-        st.hands[seat] = h.filter(c => c !== card); st.trick.push({ seat, card });
+        noteCard(st, seat, card, trumpG(b));
+st.hands[seat] = h.filter(c => c !== card); st.trick.push({ seat, card });
         if (st.trick.length < st.active.length) { st.turn = nextActive(st, seat); return { act: 'play', card }; }
         const winner = trickWinner(st.trick, trumpG(b)), d = st.declarer;
         st.won[winner]++; st.last = { winner, trick: st.trick.slice() }; st.trick = []; st.leader = winner; st.turn = winner; st.played++;
@@ -743,8 +756,177 @@ const Pref = (() => {
     const non = L.filter(c => c.s !== trump);
     return pick(lowest(non.length ? non : L));
   }
+  // ---------------------------------------------------------------- stronger card play (pro, cardshark)
+  // Deal the cards this player cannot see in many ways that fit what the table has shown (cards played, suits
+  // a player is out of, an open hand), play each candidate card out to the end of the deal in every one of those
+  // deals with the plain policy, and keep the card that scores best for this player against the other two.
+  const MC = { pro: 10, cardshark: 40 };
+  const cp2 = a => a.map(x => x.slice());
+  function cloneSt(st) {
+    const c = { ...st, hands: cp2(st.hands), trick: st.trick.slice(), won: st.won.slice(), scores: st.scores.slice(), pl: st.pl.slice(), mt: st.mt.slice(), wh: cp2(st.wh), gone: (st.gone || []).slice(), voids: cp2(st.voids || [[], [], []]) };
+    if (st.w) { c.w = st.w.slice(); c.juha = cp2(st.juha); c.refa = st.refa.slice(); }
+    return c;
+  }
+  // how far a dealt hand is from what its owner's bids and defence said about it (0 = it fits)
+  function misfit(st, seat, hand) {
+    const g = isG(st), d = st.declarer, E = {}, e = s => E[s] !== undefined ? E[s] : (E[s] = est(hand, s === 'N' ? null : s));
+    const maxE = () => Math.max(...SUITS.map(e)), SL = 0.4;
+    let bad = 0;
+    if (seat === d && st.phase !== 'bid' && st.phase !== 'talon' && st.contract !== null && st.contract !== undefined) {
+      if (g) { const b = gb(st)[st.contract]; if (plainK(b)) bad += Math.max(0, 4.2 - e(b.suit || 'N')); }
+      else { const b = BIDS[st.contract]; if (!b.mis) bad += Math.max(0, b.level - 1.8 - e(b.suit)); }
+      return bad;
+    }
+    if (seat === d && st.phase !== 'bid') return 0;
+    const mine = st.log.filter(x => x.seat === seat);
+    if (g) {
+      const B = gb(st);
+      for (const x of mine) {
+        if (x.idx === null || x.idx === undefined) continue;
+        const b = B[x.idx];
+        if (b.hand && b.k === 'suit') bad += Math.max(0, 5.7 - SL - e(b.suit));
+        else if (b.k === 'suit' && !x.same) bad += Math.max(0, 3.4 - SL - Math.max(...B.filter(y => y.k === 'suit' && !y.hand && y.n >= b.n).map(y => e(y.suit))));
+        else if (b.k === 'sans') bad += Math.max(0, 4.0 - SL - e('N'));
+      }
+      if (mine.length && (mine[0].idx === null || mine[0].idx === undefined) && (!st.high || st.high.seat === seat || mine[0] === st.log[0])) bad += Math.max(0, maxE() - 3.4 - SL);
+    } else {
+      for (const x of mine) { if (x.idx === null || x.idx === undefined) continue; const b = BIDS[x.idx]; if (!b.mis) bad += Math.max(0, b.level - 2 - SL - e(b.suit)); }
+      if (mine.length && (mine[0].idx === null || mine[0].idx === undefined) && mine[0] === st.log[0]) bad += Math.max(0, Math.max(maxE(), e('N')) - 4 - SL);
+    }
+    const w = st.whist && st.whist[seat];
+    if (w && seat !== d && st.contract !== null && st.contract !== undefined) {
+      const tr = g ? trumpG(gb(st)[st.contract]) : trumpOf(st.contract), ew = est(hand, tr);
+      if (g) { if (w === 'k') bad += Math.max(0, 3.2 - ew); else if (w === 'p') bad += Math.max(0, ew - 1.9); else if (w === 'w' && defActs(st).includes('pass')) bad += Math.max(0, 1.1 - ew); }
+      else { const t = (11 - BIDS[st.contract].level) / 2 - 1.0; if (w === 'w') bad += Math.max(0, t - SL - ew); else if (w === 'p') bad += Math.max(0, ew - t - SL); }
+    }
+    return bad;
+  }
+  function sampleWorld(st, me, tries = 30) {
+    const g = isG(st), b = g && st.contract !== null && st.contract !== undefined ? gb(st)[st.contract] : null, d = st.declarer;
+    const seen = new Set(st.hands[me].map(c => c.id));
+    for (const id of st.gone || []) seen.add(id);
+    for (const x of st.trick) seen.add(x.card.id);
+    if (me === d) for (const c of st.discarded || []) seen.add(c.id);
+    const open = b && isOpen(b) && me !== d ? d : -1;
+    if (open >= 0) for (const c of st.hands[d]) seen.add(c.id);
+    const seats = [0, 1, 2].filter(x => x !== me && x !== open && st.hands[x].length && (!g || st.active.includes(x)));
+    const talonHidden = st.phase === 'bid' && !(g && st.talonShown);
+    // a talon everyone saw went to the declarer (we take it that he kept those cards)
+    const pre = {}; for (const x of seats) pre[x] = [];
+    if (!talonHidden && me !== d && g && st.talonShown && seats.includes(d)) for (const c of st.talon) if (!seen.has(c.id) && pre[d].length < st.hands[d].length) { pre[d].push(c); seen.add(c.id); }
+    if (!talonHidden && me === d) for (const c of st.talon) seen.add(c.id);
+    const pool = makeDeck().filter(c => !seen.has(c.id));
+    const voids = st.voids || [[], [], []];
+    const deal = () => {
+      shuffle(pool);
+      const hands = st.hands.map(h => h.slice()), need = {};
+      for (const x of seats) { hands[x] = pre[x].slice(); need[x] = st.hands[x].length - hands[x].length; }
+      const rest = [];
+      // cards only some of the seats can hold go first
+      const order = pool.slice().sort((u, v) => seats.filter(x => !voids[x].includes(u.s)).length - seats.filter(x => !voids[x].includes(v.s)).length);
+      for (const c of order) {
+        const can = seats.filter(x => need[x] > 0 && !voids[x].includes(c.s));
+        if (!can.length) { rest.push(c); continue; }
+        const x = can[Math.floor(Math.random() * can.length)]; hands[x].push(c); need[x]--;
+      }
+      let broken = 0;
+      for (const x of seats) while (need[x] > 0 && rest.length) { hands[x].push(rest.pop()); need[x]--; broken += 5; }
+      return { hands, talon: talonHidden ? rest.slice(0, st.talon.length) : st.talon, broken };
+    };
+    let best = null, bv = Infinity;
+    for (let t = 0; t < tries; t++) {
+      const w = deal();
+      let v = w.broken; for (const x of seats) v += misfit(st, x, w.hands[x]);
+      if (v < bv) { best = w; bv = v; }
+      if (v <= 0) break;
+    }
+    return best;
+  }
+  function rollout(st, me, card) {
+    const g = isG(st);
+    act(st, me, { act: 'play', card: card.id });
+    let guard = 40;
+    while (!st.result && guard-- > 0) { const s = st.turn; act(st, s, g ? botPlayG(st, s, 'pro') : botPlay(st, s, 'pro')); }
+    const add = st.result ? st.result.add : [0, 0, 0];
+    return add[me] - (add[(me + 1) % 3] + add[(me + 2) % 3]) / 2;
+  }
+  function searchPlay(st, me, lv, base) {
+    const trump = isG(st) ? trumpG(gb(st)[st.contract]) : curTrump(st), L = legalPlays(st.hands[me], st.trick, trump);
+    if (L.length < 2) return base;
+    const n = MC[lv], tot = L.map(() => 0);
+    for (let k = 0; k < n; k++) {
+      const hands = sampleWorld(st, me);
+      L.forEach((c, i) => { const w = cloneSt(st); w.hands = hands.hands.map(h => h.slice()); tot[i] += rollout(w, me, c); });
+    }
+    let best = L.findIndex(c => c.id === base.card); if (best < 0) best = 0;
+    L.forEach((c, i) => { if (tot[i] > tot[best] + 1e-9 * n) best = i; });
+    return { act: 'play', card: L[best].id };
+  }
+  // the plain policy, with no search: what the simulations assume everyone does from here on
+  function plain(st, s) {
+    if (isG(st)) return botG(st, s, 'pro');
+    if (st.phase === 'bid') return botBid(st, s, 'pro');
+    if (st.phase === 'talon') return botTalon(st, s, 'pro');
+    if (st.phase === 'declare') return botDeclare(st, s, 'pro');
+    if (st.phase === 'whist') return botWhist(st, s, 'pro');
+    return botPlay(st, s, 'pro');
+  }
+  // the choices worth comparing in a bidding or defending decision
+  function choices(st, me, base) {
+    const out = [base], add = a => { if (!out.some(x => JSON.stringify(x) === JSON.stringify(a))) out.push(a); };
+    if (isG(st)) {
+      const B = gb(st);
+      switch (st.phase) {
+        case 'bid': {
+          add({ act: 'pass' });
+          const legal = B.map((b, i) => i).filter(i => legalBidG(st, me, i));
+          const nb = legal.find(i => !B[i].hand); if (nb !== undefined) add({ act: 'bid', idx: nb });
+          if (canSame(st, me)) add({ act: 'same' });
+          break;
+        }
+        case 'declare': for (const i of declOptions(st)) add({ act: 'declare', idx: i }); break;
+        case 'invite': add({ act: 'invite' }); add({ act: 'pass' }); break;
+        case 'solo': add({ act: 'drop' }); add({ act: 'go' }); break;
+        case 'noaces': add({ act: 'announce' }); add({ act: 'skip' }); break;
+      }
+    } else if (st.phase === 'bid') {
+      add({ act: 'pass' });
+      const floor = st.high ? st.high.idx + 1 : 0; if (floor < BIDS.length && !BIDS[floor].mis) add({ act: 'bid', idx: floor });
+    } else if (st.phase === 'whist') { add({ act: 'whist' }); add({ act: 'pass' }); }
+    return out;
+  }
+  const DW = { cardshark: 24 };
+  // Austrian and Balkan whisting and kontra stay with the plain rules: simulated, kontra was far too bold, because the
+  // sampled deals cannot fully see how strong a bid says the declarer's hand is, and whisting gained nothing. In the
+  // Russian version, where each whister scores his own tricks, simulating the whist pays.
+  const SEARCHED = st => isG(st) ? ['bid', 'declare', 'solo', 'invite', 'noaces'] : ['bid', 'whist'];
+  function searchDecision(st, me, lv, base) {
+    const C = choices(st, me, base);
+    if (C.length < 2) return base;
+    const n = DW[lv], tot = C.map(() => 0);
+    for (let k = 0; k < n; k++) {
+      const wd = sampleWorld(st, me);
+      C.forEach((a, i) => {
+        const w = cloneSt(st); w.hands = wd.hands.map(h => h.slice()); w.talon = wd.talon.slice();
+        w.log = st.log.slice(); w.passed = st.passed.slice(); w.whist = st.whist.slice(); w.high = st.high && { ...st.high };
+        if (w.numBid) { w.numBid = st.numBid.slice(); w.active = st.active.slice(); w.discarded = st.discarded.slice(); }
+        try {
+          act(w, me, a);
+          let guard = 80;
+          while (!w.result && guard-- > 0) { const s = w.turn; act(w, s, plain(w, s)); }
+          const add = w.result ? w.result.add : [0, 0, 0];
+          tot[i] += add[me] - (add[(me + 1) % 3] + add[(me + 2) % 3]) / 2;
+        } catch (e) { tot[i] -= 1e6; }
+      });
+    }
+    let best = 0;
+    C.forEach((a, i) => { if (tot[i] > tot[best] + 0.25 * n) best = i; });
+    return C[best];
+  }
   function bot(st, me, lv) {
     lv = lv || 'average';
+    if (SEARCHED(st).includes(st.phase) && DW[lv]) { const base = isG(st) ? botG(st, me, lv) : plain(st, me); try { return searchDecision(st, me, lv, base); } catch (e) { return base; } }
+    if (st.phase === 'play' && MC[lv]) { const base = isG(st) ? botPlayG(st, me, lv) : botPlay(st, me, lv); try { return searchPlay(st, me, lv, base); } catch (e) { return base; } }
     if (isG(st)) return botG(st, me, lv);
     if (st.phase === 'bid') return botBid(st, me, lv);
     if (st.phase === 'talon') return botTalon(st, me, lv);
