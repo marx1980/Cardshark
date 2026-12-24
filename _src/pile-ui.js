@@ -64,8 +64,7 @@ const PileUI = (() => {
   // opponents sit in a row at the top, in turn order from your left
   function show() {
     root = document.querySelector('#pile');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#tablic', '#gin', '#bridge', '#pref', '#ulti', '#snaps']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
+    showScreen(root); root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
     const L = api.L();
     root.innerHTML = `<header class="ubar"><button class="ib" id="plHome" aria-label="${L.sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="plScore"></div>

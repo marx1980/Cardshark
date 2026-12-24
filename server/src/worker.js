@@ -17,6 +17,7 @@ const TIER = {
   h: { novice: 1000, average: 1109, pro: 1255, cardshark: 1345 },
   p: { novice: 1000, average: 1080, pro: 1180, cardshark: 1260 },
   r: { novice: 1000, average: 1080, pro: 1180, cardshark: 1260 },
+  g: { novice: 1000, average: 1080, pro: 1180, cardshark: 1260 },   // Gin (game r, variant gin): rated on its own
   l: { novice: 1000, average: 1080, pro: 1180, cardshark: 1260 },
   a: { novice: 1000, average: 1200, pro: 1330, cardshark: 1380 },
   c: { novice: 1000, average: 1250, pro: 1450, cardshark: 1560 },
@@ -26,6 +27,8 @@ const TIER = {
   w: { novice: 1000, average: 1000, pro: 1000, cardshark: 1000 },   // War is all luck: not rated
   j: { novice: 1000, average: 1150, pro: 1300, cardshark: 1420 },
 };
+// the key a game is rated under: Gin runs as game r but keeps its own rating
+const rateKey = (game, o) => game === 'r' && o && o.variant === 'gin' ? 'g' : game;
 const PAUSE_ASK_MS = 30000;    // how long the others have to answer a request to pause
 let TURN_MS = 30000;          // time to play before the bot takes the turn (env TURN_MS overrides, for testing)
 const STALE_MS = 30 * 60e3;   // waiting tables disappear after 30 minutes
@@ -155,7 +158,7 @@ export class Lobby {
 // ------------------------------------------------------------------ Registry (player records)
 export class Registry {
   constructor(state) { this.state = state; }
-  blank(name) { return { name, r: { ...Object.fromEntries(Object.entries(TIER).map(([g, t]) => [g, t.average])) }, w: { b: 0, t: 0, h: 0, p: 0, r: 0, l: 0, a: 0, c: 0, f: 0, i: 0, n: 0, w: 0, j: 0 }, l: { b: 0, t: 0, h: 0, p: 0, r: 0, l: 0, a: 0, c: 0, f: 0, i: 0, n: 0, w: 0, j: 0 } }; }
+  blank(name) { const zero = () => Object.fromEntries(Object.keys(TIER).map(g => [g, 0])); return { name, r: { ...Object.fromEntries(Object.entries(TIER).map(([g, t]) => [g, t.average])) }, w: zero(), l: zero() }; }
   normalize(record, name = 'Player') {
     const base = this.blank(record && record.name || name);
     if (!record) return base;
@@ -401,8 +404,8 @@ export class Table {
 
   // bot level: the level closest to the average rating of the humans it plays against
   levelFor(seat) {
-    const g = this.info.game, hum = this.humanSeats();
-    const individual = ['p', 'r', 'l', 'f', 'i', 'n', 'w', 'j'].includes(g) || (g === 'a' && this.info.opts.players !== 4) || (g === 'b' && (this.info.opts.solo || this.info.opts.players === 3)) || ((g === 'b' || g === 't') && this.info.opts.players === 2);
+    const g = rateKey(this.info.game, this.info.opts), hum = this.humanSeats();
+    const individual = ['p', 'r', 'g', 'l', 'f', 'i', 'n', 'w', 'j'].includes(g) || (g === 'a' && this.info.opts.players !== 4) || (g === 'b' && (this.info.opts.solo || this.info.opts.players === 3)) || ((g === 'b' || g === 't') && this.info.opts.players === 2);
     const o = this.info.opts, partner = !individual && hum.some(h => h % 2 === seat % 2);
     const fixed = partner ? o.partnerLevel : o.oppLevel;
     if (fixed && fixed !== 'auto' && TIER[g][fixed]) return fixed;
@@ -506,7 +509,7 @@ export class Table {
   }
   doneNext() { if (!this.nextVotes) return; clearTimeout(this.nextTimer); this.nextVotes = null; const r = this.nextResolve; this.nextResolve = null; r(); }
   async finish(winner) {
-    const i = this.info, g = i.game;
+    const i = this.info, g = rateKey(i.game, i.opts);
     const active = i.opts.activeSeats || [0, 1, 2, 3];
     let groups;
     if (['p', 'r', 'l', 'f', 'i', 'n', 'w', 'j'].includes(i.game) || (i.game === 'a' && i.opts.players !== 4)) {

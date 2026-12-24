@@ -26,8 +26,7 @@ const GinUI = (() => {
 
   function show() {
     root = document.querySelector('#gin');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#tablic', '#bridge', '#pref']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
+    showScreen(root); root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
     root.innerHTML = `<header class="ubar"><button class="ib" id="gnHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="gnScore"></div>
       <button class="ib" id="gnHelp" aria-label="${api.L().rules}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg></button>
