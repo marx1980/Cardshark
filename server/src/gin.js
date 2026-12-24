@@ -190,7 +190,8 @@ const Gin = (() => {
     const inMeld = analyze(h.concat(up)).melds.some(m => m.some(x => x.id === up.id));
     if (level === 'novice') return rnd() < (inMeld ? 0.6 : 0.12) ? 'take' : (st.phase === 'offer' ? 'pass' : 'stock');
     const gain = cur - b.dw;
-    const yes = level === 'average' ? inMeld : (inMeld || gain >= 4);
+    // Cardshark takes an unmelded card only for a bigger gain: every card taken tells the opponent what to hold back
+    const yes = level === 'average' ? inMeld : (inMeld || gain >= (level === 'cardshark' ? 6 : 4));
     return yes ? 'take' : (st.phase === 'offer' ? 'pass' : 'stock');
   }
   function knockWanted(st, me, level, dw) {

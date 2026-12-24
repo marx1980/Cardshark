@@ -285,7 +285,7 @@ const Ulti = (() => {
   }
 
   // ---------------------------------------------------------------- bots
-  const LV = { novice: { n: 2, w: 0, rnd: 0.35 }, average: { n: 6, w: 0, rnd: 0 }, pro: { n: 12, w: 8, rnd: 0 }, cardshark: { n: 22, w: 18, rnd: 0 } };
+  const LV = { novice: { n: 2, w: 0, rnd: 0.35 }, average: { n: 6, w: 3, rnd: 0 }, pro: { n: 12, w: 8, rnd: 0 }, cardshark: { n: 22, w: 18, rnd: 0 } };
   const lvOf = lv => LV[lv] || LV.average;
   const pts = c => PTS[c.r] || 0;
 

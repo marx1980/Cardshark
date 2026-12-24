@@ -208,7 +208,7 @@ const Uno = (() => {
       st.hands[p].push(...cs); fx.drew[p] = (fx.drew[p] || 0) + cs.length;
     };
     fx.challenged = challenge;
-    if (challenge && !c.honest) { giveTo(c.from, c.k); fx.caught = c.from; st.turn = c.to; }                 // bluff caught: the player takes the cards, challenger plays on
+    if (challenge && !c.honest) { giveTo(c.from, c.k); fx.caught = c.from; st.turn = c.to; st.bluffed = st.bluffed || {}; st.bluffed[c.from] = (st.bluffed[c.from] || 0) + 1; }   // remembered: bluffs caught this match                 // bluff caught: the player takes the cards, challenger plays on
     else if (challenge) { giveTo(c.to, c.k); giveTo(c.to, 2); fx.skipped.push(c.to); st.turn = nextSeat(st, c.to); }   // honest: challenger takes them plus 2
     else { giveTo(c.to, c.k); fx.skipped.push(c.to); st.turn = nextSeat(st, c.to); }
     return fx;
@@ -282,9 +282,10 @@ const Uno = (() => {
     return cols.reduce((a, b) => (cnt[b] || 0) > (cnt[a] || 0) ? b : a, cols[0]);
   }
   // pick a card (or null = draw) and a colour for wilds
-  function botPlay(st, p, level) {
-    const L = legal(st, p);
+  function botPlay(st, p, level, avoid) {
+    let L = legal(st, p);
     if (!L.length) return null;
+    if (avoid && L.some(c => !avoid(c))) L = L.filter(c => !avoid(c));
     if (level === 'novice') { const c = L[Math.floor(Math.random() * L.length)]; return { card: c, color: Math.random() < 0.5 ? COLORS[st.side][Math.floor(Math.random() * 4)] : bestColor(st, p) }; }
     const next = nextSeat(st, p), nextN = st.hands[next].length;
     const minOpp = Math.min(...st.hands.map((h, i) => i === p || st.eliminated?.[i] ? 99 : h.length));   // a knocked-out player's empty hand is no threat
@@ -334,7 +335,14 @@ const Uno = (() => {
     const r = Math.random();
     if (level === 'novice') return r < 0.15;
     if (level === 'average') return r < 0.25;
-    // strong bots: challenge more when the player kept many cards (more likely to hold the colour)
+    if (level === 'cardshark') {
+      // never when the player has shown they lack the old colour (they drew on it since last playing it);
+      // often against a player caught bluffing earlier in the match, else rarely (a challenge that fails costs 2 cards)
+      const old = st.lastDrawWild && st.lastDrawWild.color;
+      if (old && st.voids[c.from] && st.voids[c.from][old]) return false;
+      return r < (st.bluffed && st.bluffed[c.from] ? 0.6 : 0.08);
+    }
+    // Pro: challenge more when the player kept many cards (more likely to hold the colour)
     return r < Math.min(0.6, 0.12 + fromN * 0.05);
   }
   const botCallsUno = level => Math.random() < ({ novice: 0.6, average: 0.85, pro: 0.97, cardshark: 1 })[level];
@@ -348,9 +356,10 @@ const Uno = (() => {
     classic: { ...CSW, shed: -0.1, colorCnt: 2.2, attack: -2, switchTo: -0.5, sameNum: 1.5, wildNear: 6, nameVoid: 2 },
     flip: { ...CSW, switchTo: 1 }
   };
-  function csHeur(st, p, W = CSW_V[st.variant] || CSW) {
-    const L = legal(st, p);
+  function csHeur(st, p, W = CSW_V[st.variant] || CSW, avoid) {
+    let L = legal(st, p);
     if (!L.length) return null;
+    if (avoid && L.some(c => !avoid(c))) L = L.filter(c => !avoid(c));
     const next = nextSeat(st, p), nextN = st.hands[next].length, prev = nextSeat(st, p, -1);
     const minOpp = Math.min(...st.hands.map((h, i) => i === p || st.eliminated?.[i] ? 99 : h.length));   // a knocked-out player's empty hand is no threat
     const honest = c => !isDrawWild(face(st, c)) || honestDrawWild(st, p, c);
@@ -386,7 +395,30 @@ const Uno = (() => {
     if (st.opts.sevenO || st.variant === 'nomercy') st.sevenTarget = fewest(st, p);
     return { card: best, color };
   }
-  function botMove(st, p, level) { return level === 'cardshark' ? csHeur(st, p) : botPlay(st, p, level); }
+  // Cardshark: the Pro rules with 2–3 players, csHeur with more (its weights were tuned at 4). On top of either:
+  // with hand swaps (7-0, No Mercy) it plays a 7 or a 0 that gets it a smaller hand and holds one that would get it a bigger hand;
+  // it bluffs a Wild Draw card while still holding the colour when the next player is down to one card and its choice would not stop them
+  function csMove(st, p) {
+    const swaps = st.opts.sevenO && st.variant === 'classic' || st.variant === 'nomercy', h = st.hands[p].length;
+    const gain = c => {          // cards fewer after the swap, or null for a card that swaps nothing
+      const f = face(st, c); if (!swaps || f.k !== 'n' || h <= 1) return null;
+      if (f.n === 7) { const t = fewest(st, p); return t < 0 ? null : (h - 1) - st.hands[t].length; }
+      if (f.n === 0) return (h - 1) - st.hands[nextSeat(st, p, -1)].length;
+      return null;
+    };
+    if (swaps && !st.pending) {
+      let best = null, bg = 0;
+      for (const c of legal(st, p)) { const g = gain(c); if (g !== null && g > bg) { bg = g; best = c; } }
+      if (best) return { card: best, color: null };
+    }
+    const avoid = swaps ? c => { const g = gain(c); return g !== null && g < 0; } : null;
+    const ch = st.eliminated.filter(x => !x).length <= 3 ? botPlay(st, p, 'pro', avoid) : csHeur(st, p, undefined, avoid);
+    if (st.pending || st.hands[nextSeat(st, p)].length > 1) return ch;
+    if (ch && (isDrawWild(face(st, ch.card)) || ['skip', 'd2', 'd1', 'd5', 'skipall', 'rev'].includes(face(st, ch.card).k))) return ch;
+    const dw = st.hands[p].find(c => isDrawWild(face(st, c)) && matches(st, c));
+    return dw ? { card: dw, color: bestColor(st, p, dw) } : ch;
+  }
+  function botMove(st, p, level) { return level === 'cardshark' ? csMove(st, p) : botPlay(st, p, level); }
 
 
   // ---- online server only
