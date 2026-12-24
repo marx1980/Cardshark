@@ -890,6 +890,9 @@ button.upile{cursor:pointer}
 </div>
 <div id="overlay"></div>
 
+<script>// one game screen at a time: shows el and hides every other screen (#app > section)
+function showScreen(el) { for (const x of document.querySelectorAll('#app > section')) x.hidden = x !== el; }
+</script>
 <script>// ===================== ENGINE (pure game logic + AI) =====================
 // a game screen in two groups: the table (left) and the player's own area (right) when the phone is sideways;
 // upright, both groups are display:contents, so the screen lays out exactly as before
@@ -2447,7 +2450,7 @@ const Solitaire = (() => {
   function start(resume) {
     api.closeSheet();
     root = document.querySelector('#sol');
-    document.querySelector('#home').hidden = true; document.querySelector('#table').hidden = true; root.hidden = false;
+    showScreen(root);
     if (resume && api.S.solSave) { st = api.S.solSave; hist = []; }
     else {
       st = newDeal(opts()); hist = []; api.S.solSave = null; api.save();
@@ -2805,12 +2808,15 @@ const Solitaire = (() => {
     api.S.solSave = null; api.save();
     renderBar(); celebrate();
     const t = T();
-    setTimeout(() => api.openSheet(`<h3>${t.won}</h3><div class="decl">
+    const sheet = `<h3>${t.won}</h3><div class="decl">
       ${st.opts.scoring !== 'none' ? `<div><span>${t.score}</span><b>${$('#sScore').textContent}${bonus ? ` <small>(+${bonus})</small>` : ''}</b></div>` : ''}
       <div><span>${t.time}</span><b>${fmt(st.time)}</b></div><div><span>${t.moves}</span><b>${st.moves}</b></div></div>
-      <div class="btns"><button class="sec" id="swH">${api.L().home}</button><button class="pri" id="swN">${t.newGame}</button></div>`, v => {
+      <div class="btns"><button class="sec" id="swH">${api.L().home}</button><button class="pri" id="swN">${t.newGame}</button></div>`;
+    // the cards bounce off the table, then the same win animation as every other game, then the result
+    const my = st;
+    setTimeout(() => { if (st !== my) return; api.fx(true, { cards: [], stats: sheet }).then(() => { if (st !== my) return; api.openSheet(sheet, v => {
       v.querySelector('#swH').onclick = leave; v.querySelector('#swN').onclick = () => start(false);
-    }), 1600);
+    }); }); }, 1600);
   }
   function celebrate() {
     // the foundation cards bounce off the table, one after another
@@ -3116,7 +3122,7 @@ const Uno = (() => {
     if (!L.length) return null;
     if (level === 'novice') { const c = L[Math.floor(Math.random() * L.length)]; return { card: c, color: Math.random() < 0.5 ? COLORS[st.side][Math.floor(Math.random() * 4)] : bestColor(st, p) }; }
     const next = nextSeat(st, p), nextN = st.hands[next].length;
-    const minOpp = Math.min(...st.hands.map((h, i) => i === p ? 99 : h.length));
+    const minOpp = Math.min(...st.hands.map((h, i) => i === p || st.eliminated?.[i] ? 99 : h.length));   // a knocked-out player's empty hand is no threat
     const strong = level === 'pro' || level === 'cardshark';
     const honest = c => !isDrawWild(face(st, c)) || honestDrawWild(st, p, c);
     let cands = L.filter(honest); if (!cands.length) cands = L;   // wild draws only when allowed
@@ -3236,7 +3242,7 @@ const Uno = (() => {
     const L = legal(st, p);
     if (!L.length) return null;
     const next = nextSeat(st, p), nextN = st.hands[next].length, prev = nextSeat(st, p, -1);
-    const minOpp = Math.min(...st.hands.map((h, i) => i === p ? 99 : h.length));
+    const minOpp = Math.min(...st.hands.map((h, i) => i === p || st.eliminated?.[i] ? 99 : h.length));   // a knocked-out player's empty hand is no threat
     const honest = c => !isDrawWild(face(st, c)) || honestDrawWild(st, p, c);
     let cands = L.filter(honest); if (!cands.length) cands = L;
     const cnt = {}; for (const c of st.hands[p]) { const f = face(st, c); if (f.c) cnt[f.c] = (cnt[f.c] || 0) + 1; }
@@ -3363,8 +3369,7 @@ const UnoUI = (() => {
     const sv = api.S.unoSave; if (!sv) return start();
     api.closeSheet();
     root = document.querySelector('#uno');
-    for (const id of ['#home', '#table', '#sol', '#poker']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false;
+    showScreen(root);
     st = JSON.parse(sv.st); levels = sv.levels; names = sv.names;
     build();
     token++; run(token, sv.at).catch(e => { if (!(e instanceof Abort)) console.error(e); });
@@ -3372,7 +3377,7 @@ const UnoUI = (() => {
   function start() {
     api.closeSheet(); clearSave();
     root = document.querySelector('#uno');
-    document.querySelector('#home').hidden = true; document.querySelector('#table').hidden = true; document.querySelector('#sol').hidden = true; root.hidden = false;
+    showScreen(root);
     const o = opts();
     st = U.newMatch(o); st.dealer = Math.floor(Math.random() * st.n);
     levels = [null]; for (let i = 1; i < st.n; i++) levels.push(api.S.uLevel || 'cardshark');
@@ -3767,7 +3772,7 @@ const UnoUI = (() => {
     if (over) record(st.scores.indexOf(Math.max(...st.scores)) === 0);
     const order = [...rows].sort((a, b) => st.scores[b.i] - st.scores[a.i]);
     const champ = over ? st.scores.indexOf(Math.max(...st.scores)) : w;
-    const sheetU = `<h3>${over ? t.matchWon(esc(nm(champ))) : t.roundWon(esc(nm(w)))}</h3>
+    const sheetU = `<h3>${over ? (champ === 0 ? api.L().matchWon : api.L().matchLost) : t.roundWon(esc(nm(w)))}</h3>${over && champ !== 0 ? `<p class="muted">${t.matchWon(esc(nm(champ)))}</p>` : ''}
       <table class="pis utab"><thead><tr><th></th><th>${t.left}</th>${st.opts.target ? `<th>${t.total}</th>` : ''}</tr></thead><tbody>
       ${order.map(r => `<tr${r.i === w ? ' class="w"' : ''}><td>${esc(nm(r.i))}</td><td>${r.i === w ? `+${total}` : st.eliminated?.[r.i] ? t.eliminated : `${r.left} · ${r.pts}`}</td>${st.opts.target ? `<td><b>${st.scores[r.i]}</b></td>` : ''}</tr>`).join('')}
       </tbody></table>
@@ -4303,8 +4308,7 @@ const PokerUI = (() => {
   function start() {
     api.closeSheet(); clearSave();
     root = document.querySelector('#poker');
-    for (const id of ['#home', '#table', '#sol', '#uno']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false;
+    showScreen(root);
     const S = api.S;
     st = P.newMatch({ variant: S.pVar || 'holdem', players: S.pPlayers || 6, chips: 1000, every: S.pBlinds === 'fast' ? 5 : 10 });
     levels = [null]; for (let i = 1; i < st.n; i++) levels.push(S.pLevel || 'cardshark');
@@ -4322,8 +4326,7 @@ const PokerUI = (() => {
     const sv = api.S.pokerSave; if (!sv) return start();
     api.closeSheet();
     root = document.querySelector('#poker');
-    for (const id of ['#home', '#table', '#sol', '#uno']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false;
+    showScreen(root);
     st = JSON.parse(sv.st); levels = sv.levels; names = sv.names; model = sv.model || {};
     build();
     token++; run(token, st.street !== 'show').catch(e => { if (!(e instanceof Abort)) console.error(e); });
@@ -4542,7 +4545,7 @@ const PokerUI = (() => {
     // my place: everybody still in when I went out finishes ahead of me
     const place = won ? 1 : 1 + st.seats.filter((s, i) => i !== 0 && (!s.out || s.outAt > st.seats[0].outAt)).length;
     record(won);
-    const sheetP = `<h3>${won ? t.youWin : t.place(place)}</h3>
+    const sheetP = `<h3>${won ? api.L().matchWon : api.L().matchLost}</h3>${won ? '' : `<p class="muted">${t.place(place)}</p>`}
       <div class="btns"><button class="sec" id="pMenu">${api.L().sol.home}</button><button class="pri" id="pNew">${t.again}</button></div>`;
     await api.fx(won, { cards: won ? [] : [...root.querySelectorAll('#pBoard > *')], stats: sheetP }); check(my);
     await new Promise(res => api.openSheet(sheetP, v => {
@@ -5043,8 +5046,7 @@ const RemiUI = (() => {
   const hasSaved = () => !!(api && api.S.remiSave);
   function show() {
     root = document.querySelector('#remi');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false;
+    showScreen(root);
     root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
   }
   function start() {
@@ -5286,7 +5288,7 @@ const RemiUI = (() => {
     if (over) { clearSave(); record(R.champion(st) === 0); } else ckpt();
     const order = Array.from({ length: st.n }, (_, i) => i).sort((a, b) => st.scores[a] - st.scores[b]);
     const champ = R.champion(st);
-    const sheetR = `<h3>${over ? t.matchWon(esc(nm(champ))) : w < 0 ? t.noWinner : t.roundWon(esc(nm(w)))}${r.remi ? ' · ' + t.remi : ''}</h3>
+    const sheetR = `<h3>${over ? (champ === 0 ? api.L().matchWon : api.L().matchLost) : w < 0 ? t.noWinner : t.roundWon(esc(nm(w)))}${r.remi ? ' · ' + t.remi : ''}</h3>${over && champ !== 0 ? `<p class="muted">${t.matchWon(esc(nm(champ)))}</p>` : ''}
       <table class="pis utab"><thead><tr><th></th><th>${t.left}</th><th>${t.pts}</th>${st.opts.target ? `<th>${t.total}</th>` : ''}</tr></thead><tbody>
       ${order.map(i => `<tr${i === w ? ' class="w"' : ''}><td>${esc(nm(i))}</td><td>${i === w ? '—' : st.opened[i] ? st.hands[i].length : t.closed}</td><td>${r.pts[i] > 0 ? '+' : ''}${r.pts[i]}</td>${st.opts.target ? `<td><b>${st.scores[i]}</b></td>` : ''}</tr>`).join('')}
       </tbody></table>
@@ -5626,8 +5628,7 @@ const TablicUI = (() => {
   const nameOf = i => i === 0 ? tx().you : mode === 'net' ? api.botName((ctx.names || {})[i] || '') : api.botName(offNames[i] || '');
   function show() {
     root = document.querySelector('#tablic');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#bridge', '#gin', '#pref']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
+    showScreen(root); root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
     root.innerHTML = `<header class="ubar"><button class="ib" id="tbHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="tbScore"></div>
       <button class="ib" id="tbLast" aria-label="${api.L().lastTrick}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg></button>
@@ -6423,8 +6424,7 @@ const BridgeUI = (() => {
 
   function show() {
     root = document.querySelector('#bridge');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#tablic', '#gin', '#pref']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
+    showScreen(root); root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
     root.innerHTML = `<header class="ubar"><button class="ib" id="brHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="brScore"></div>
       <button class="ib" id="brLast" aria-label="${api.L().lastTrick}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg></button>
@@ -7037,8 +7037,7 @@ const GinUI = (() => {
 
   function show() {
     root = document.querySelector('#gin');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#tablic', '#bridge', '#pref']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
+    showScreen(root); root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
     root.innerHTML = `<header class="ubar"><button class="ib" id="gnHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="gnScore"></div>
       <button class="ib" id="gnHelp" aria-label="${api.L().rules}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg></button>
@@ -8383,8 +8382,7 @@ const PrefUI = (() => {
 
   function show() {
     root = document.querySelector('#pref');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#tablic', '#gin', '#bridge']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
+    showScreen(root); root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
     root.innerHTML = `<header class="ubar"><button class="ib" id="prHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="prScore"></div>
       <button class="ib" id="prLast" aria-label="${api.L().lastTrick}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg></button>
@@ -9328,8 +9326,7 @@ const UltiUI = (() => {
 
   function show() {
     root = document.querySelector('#ulti');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#tablic', '#gin', '#bridge', '#pref']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.ratio('h'));
+    showScreen(root); root.style.setProperty('--rr', Cards.ratio('h'));
     root.innerHTML = `<header class="ubar"><button class="ib" id="ulHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="ulScore"></div>
       <button class="ib" id="ulLast" aria-label="${api.L().lastTrick}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg></button>
@@ -10021,8 +10018,7 @@ const SnapsUI = (() => {
 
   function show() {
     root = document.querySelector('#snaps');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#tablic', '#gin', '#bridge', '#pref', '#ulti']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.ratio('h'));
+    showScreen(root); root.style.setProperty('--rr', Cards.ratio('h'));
     root.innerHTML = `<header class="ubar"><button class="ib" id="snHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="snScore"></div>
       <button class="ib" id="snLast" aria-label="${api.L().lastTrick}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg></button>
@@ -10584,8 +10580,7 @@ const PileUI = (() => {
   // opponents sit in a row at the top, in turn order from your left
   function show() {
     root = document.querySelector('#pile');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#tablic', '#gin', '#bridge', '#pref', '#ulti', '#snaps']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
+    showScreen(root); root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
     const L = api.L();
     root.innerHTML = `<header class="ubar"><button class="ib" id="plHome" aria-label="${L.sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="plScore"></div>
@@ -10925,10 +10920,10 @@ const STR = {
       next: 'Sljedeća ruka', pat: 'Ostajem', drawN: n => `Mijenjam ${n}`, drew: n => `mijenja ${n}`, maxDraw: n => `Najviše ${n}`, youWin: 'Pobjeda!', place: n => `${n}. mjesto`, again: 'Nova igra',
       hands: { high: 'Visoka karta', pair: 'Par', twoPair: 'Dva para', trips: 'Tris', straight: 'Skala', flush: 'Boja', fullHouse: 'Full house', quads: 'Poker', straightFlush: 'Skala u boji' } },
     uno: { name: 'L’Unico!', call: 'Poziv „Zadnja!“', tap: 'Dodir', voice: 'Glas', noVoice: 'Glas nije dostupan', pace: 'Brzina protivnika', slow: 'Sporo', normal: 'Normalno', fast: 'Brzo', classic: 'Klasične', flip: 'Flip', nomercy: 'No Mercy', builtin: 'Vrijede posebna pravila', players: 'Igrači', target: 'Igra se do', one: 'Jedna runda', house: 'Kućna pravila', stack: 'Slaganje +2 na +2 i +4 na +4', sevenO: '7 mijenja ruke, 0 ih okreće', jumpIn: 'Upadanje istom kartom', drawUntil: 'Vuci dok ne možeš igrati', eliminated: 'Ispao',
-      you: 'Ti', round: 'runda', draw: 'Vuci', pass: 'Dalje', last: 'Zadnja!', catch: 'Uhvati!', color: 'Boja', swap: 'Zamijeni ruke s', take: 'Uzmi', challenge: 'Izazovi', left: 'Karte', total: 'Ukupno', next: 'Sljedeća runda', again: 'Nova partija',
+      you: 'Ti', round: 'runda', draw: 'Vuci', pass: 'Dalje', last: 'Zadnja!', catch: 'Uhvati!', color: 'Boja', swap: 'Zamijeni ruke s', take: 'Uzmi', challenge: 'Izazovi', left: 'Karte', total: 'Ukupno', next: 'Sljedeća runda', again: 'Nova igra',
       roundWon: n => `${n} · runda`, matchWon: n => `${n} · pobjeda`, won: 'Pobjede', lost: 'Porazi',
       cols: { r: 'Crvena', y: 'Žuta', g: 'Zelena', b: 'Plava', p: 'Ružičasta', t: 'Tirkizna', o: 'Narančasta', v: 'Ljubičasta' } },
-    sol: { name: 'Pasijans', zoom: 'Zoom', score: 'Bodovi', time: 'Vrijeme', moves: 'Potezi', newGame: 'Nova igra', restart: 'Ista podjela', hint: 'Savjet', undo: 'Natrag', auto: 'Završi', won: 'Pasijans je složen!', noMoves: 'Nema više poteza', home: 'Izbornik',
+    sol: { name: 'Pasijans', zoom: 'Zoom', score: 'Bodovi', time: 'Vrijeme', moves: 'Potezi', newGame: 'Nova igra', restart: 'Ista podjela', hint: 'Savjet', undo: 'Natrag', auto: 'Završi', won: 'Pasijans je složen!', noMoves: 'Nema više poteza', home: 'Početna',
       draw: 'Vučenje', draw1: '1 karta', draw3: '3 karte', passes: 'Prolazi kroz špil', inf: 'Bez ograničenja', scoring: 'Bodovanje', standard: 'Standardno', vegas: 'Vegas', none: 'Bez bodova', timed: 'Bodovi ovise o vremenu', tapMove: 'Dodir sam premješta kartu', zoomKeep: 'Zapamti zoom', left: 'Špil na desnoj strani', cont: 'Nastavi', played: 'Odigrano', wonN: 'Riješeno', best: 'Najbolje vrijeme', bestScore: 'Najviše bodova', streak: 'Niz pobjeda' },
     online: 'Online', join: 'Pridruži se', rejoin: 'Nastavi online igru', gameGone: 'Ta igra više ne postoji', playAgain: 'Igraj opet', waitOthers: (n, m) => `Čeka se ostale · ${n}/${m}`, tables: 'Otvoreni stolovi', newTable: 'Novi stol', noTables: 'Nema otvorenih stolova', host: 'Domaćin', yourName: 'Tvoje ime', sit: 'Sjedni', free: 'Slobodno', startT: 'Započni', waitHost: 'Čeka se domaćin', invite: 'Pozovi', leaveT: 'Izađi', leaveConfirm: 'Izaći sa stola?', botPlays: 'Bot igra za tebe', takeOver: 'Pritisni ovdje za nastavak igre', pz: { btn: 'Pauza', ask: n => `${n} traži pauzu`, yes: 'Pauziraj', no: 'Igraj dalje', asking: 'Čeka se odgovor', cancel: 'Odustani', paused: 'Pauza', by: n => `Pauzirao: ${n}`, resume: 'Nastavi', resumed: n => `${n} nastavlja igru`, declined: n => `${n} igra dalje`, noAnswer: 'Nema odgovora', cancelled: 'Bez pauze' }, rating: 'Rejting', offline: 'Nema veze sa serverom', reconnecting: 'Ponovno spajanje…', copied: 'Poveznica kopirana', bots: 'Prazna mjesta igraju botovi', create: 'Otvori stol',
     auto: 'Auto', level: 'Protivnici', partner: 'Partner', stats: 'Statistika', lvShort: { novice: 'Poč.', average: 'Pros.', pro: 'Pro', cardshark: 'Shark' }, lv: { novice: 'Početnik', average: 'Prosječan', pro: 'Pro', cardshark: 'Cardshark' },
@@ -10940,7 +10935,7 @@ const STR = {
     localRules: 'Lokalna pravila', sigName: { kucam: 'Kucam!', strisco: 'Strišo', volo: 'Volo' },
     rAkuze: ['Akuže', 'Tri ili četiri trice, dvice, asa i napolitana'], rLongNap: ['Duga napolitana', '+1 za svaku sljedeću kartu u nizu (K, konj, fanat…)'], rNameMiss: ['Tri iste: boja koja fali', 'Uz tri iste karte kaže se koja boja fali'], akMiss: s => `fale ${s}`,
     rThirds: ['Ostatak trećina zadnjem štihu', 'Zadnji štih nosi do 11 bodova umjesto +1'], rSignals: ['Znakovi partneru', 'Kucam, strišo i volo (samo u četvero)'],
-    rClockwise: ['U smjeru kazaljke', 'Inače se igra suprotno od kazaljke'],
+    rClockwise: ['U smjeru kazaljke', 'Inače se igra suprotno od kazaljke'], rOff: 'ne',
     akuzaName: d => d.type === 'napolitana' ? 'napolitana' : `${d.type === 'four' ? 'četiri' : 'tri'} ${({ '3': 'trice', '2': 'dvice', A: 'asa' })[d.r]}`,
     playersN: n => `${n} igrača`, modeN: n => ({ p4: 'u paru', s4: '4 igrača', s3: '3 igrača', d2: 'dupla' })[n],
     handWonBy: n => `${n} dobiva ruku.`, handTie: 'Neriješeno.', pairNote: 'Dupla: 4 karte, svatko igra dvaput u štihu.', cardsN: n => n === 4 ? '4 karte · dupla' : '3 karte',
@@ -10973,8 +10968,8 @@ const STR = {
     },
     lastTrick: 'Zadnji štih', lastBtn: 'Gumb za zadnji štih', resumeOpt: 'Nastavi igru', newOpt: 'Nova igra', noLast: 'Još nije odigran nijedan štih.', took: n => `Nosi: ${n}`, pts: 'bodova',
     handWon: 'Dobili ste ruku!', handLost: 'Izgubili ste ruku.', handDraw: 'Neriješeno, 60 : 60.',
-    matchWon: 'Partija je vaša!', matchLost: 'Partija je izgubljena.', youWon: 'POBJEDA!', youLost: 'PORAZ!',
-    next: 'Sljedeća ruka', again: 'Nova partija', home: 'Izbornik',
+    matchWon: 'Pobjeda!', matchLost: 'Poraz', youWon: 'POBJEDA!', youLost: 'PORAZ!',
+    next: 'Sljedeća ruka', again: 'Nova igra', home: 'Početna',
     pass_r: 'prolaz', fall_r: 'pad', hang_r: 'visi', stiglja: 'štiglja', callerShort: 'zvali',
     pisanka: 'Rezultat', handNo: '#',
     quit: 'Prekinuti partiju?', quitSub: 'Trenutna partija neće biti spremljena.', yes: 'Prekini', no: 'Nastavi',
@@ -11003,10 +10998,10 @@ const STR = {
       next: 'Next hand', pat: 'Stand pat', drawN: n => `Draw ${n}`, drew: n => `draws ${n}`, maxDraw: n => `At most ${n}`, youWin: 'You win!', place: n => `${n}${n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'} place`, again: 'New game',
       hands: { high: 'High card', pair: 'Pair', twoPair: 'Two pair', trips: 'Three of a kind', straight: 'Straight', flush: 'Flush', fullHouse: 'Full house', quads: 'Four of a kind', straightFlush: 'Straight flush' } },
     uno: { name: 'L’Unico!', call: 'Calling “Last card!”', tap: 'Tap', voice: 'Voice', noVoice: 'Voice not available', pace: 'Opponents’ speed', slow: 'Slow', normal: 'Normal', fast: 'Fast', classic: 'Classic', flip: 'Flip', nomercy: 'No Mercy', builtin: 'Variant rules apply', players: 'Players', target: 'Play to', one: 'One round', house: 'House rules', stack: 'Stack +2 on +2 and +4 on +4', sevenO: '7 swaps hands, 0 rotates them', jumpIn: 'Jump in with an identical card', drawUntil: 'Draw until you can play', eliminated: 'Eliminated',
-      you: 'You', round: 'Round', draw: 'Draw', pass: 'Pass', last: 'Last card!', catch: 'Catch!', color: 'Colour', swap: 'Swap hands with', take: 'Take', challenge: 'Challenge', left: 'Cards', total: 'Total', next: 'Next round', again: 'New match',
+      you: 'You', round: 'Round', draw: 'Draw', pass: 'Pass', last: 'Last card!', catch: 'Catch!', color: 'Colour', swap: 'Swap hands with', take: 'Take', challenge: 'Challenge', left: 'Cards', total: 'Total', next: 'Next round', again: 'New game',
       roundWon: n => `${n} · round`, matchWon: n => `${n} · winner`, won: 'Won', lost: 'Lost',
       cols: { r: 'Red', y: 'Yellow', g: 'Green', b: 'Blue', p: 'Pink', t: 'Teal', o: 'Orange', v: 'Purple' } },
-    sol: { name: 'Solitaire', zoom: 'Zoom', score: 'Score', time: 'Time', moves: 'Moves', newGame: 'New game', restart: 'Same deal', hint: 'Hint', undo: 'Undo', auto: 'Finish', won: 'Solved!', noMoves: 'No more moves', home: 'Menu',
+    sol: { name: 'Solitaire', zoom: 'Zoom', score: 'Score', time: 'Time', moves: 'Moves', newGame: 'New game', restart: 'Same deal', hint: 'Hint', undo: 'Undo', auto: 'Finish', won: 'Solved!', noMoves: 'No more moves', home: 'Home',
       draw: 'Draw', draw1: '1 card', draw3: '3 cards', passes: 'Passes through the stock', inf: 'Unlimited', scoring: 'Scoring', standard: 'Standard', vegas: 'Vegas', none: 'None', timed: 'Timed scoring', tapMove: 'Tap moves the card for you', zoomKeep: 'Remember zoom', left: 'Stock on the right', cont: 'Continue', played: 'Played', wonN: 'Solved', best: 'Best time', bestScore: 'Best score', streak: 'Win streak' },
     online: 'Online', join: 'Join', rejoin: 'Rejoin online game', gameGone: 'That game no longer exists', playAgain: 'Play again', waitOthers: (n, m) => `Waiting for others · ${n}/${m}`, tables: 'Open tables', newTable: 'New table', noTables: 'No open tables', host: 'Host', yourName: 'Your name', sit: 'Sit', free: 'Free', startT: 'Start', waitHost: 'Waiting for the host', invite: 'Invite', leaveT: 'Leave', leaveConfirm: 'Leave the table?', botPlays: 'A bot is playing for you', takeOver: 'Press here to resume the game', pz: { btn: 'Pause', ask: n => `${n} asks to pause`, yes: 'Pause', no: 'Keep playing', asking: 'Waiting for the others', cancel: 'Cancel', paused: 'Paused', by: n => `Paused by ${n}`, resume: 'Resume', resumed: n => `${n} resumed the game`, declined: n => `${n} wants to keep playing`, noAnswer: 'No answer', cancelled: 'No pause' }, rating: 'Rating', offline: 'Can’t reach the server', reconnecting: 'Reconnecting…', copied: 'Link copied', bots: 'Empty seats are played by bots', create: 'Open table',
     auto: 'Auto', level: 'Opponents', partner: 'Partner', stats: 'Stats', lvShort: { novice: 'Nov.', average: 'Avg.', pro: 'Pro', cardshark: 'Shark' }, lv: { novice: 'Novice', average: 'Average', pro: 'Pro', cardshark: 'Cardshark' },
@@ -11018,7 +11013,7 @@ const STR = {
     localRules: 'Local rules', sigName: { kucam: 'Knock!', strisco: 'Slide', volo: 'Last one' },
     rAkuze: ['Declarations (akuže)', 'Three or four 3s, 2s, aces, and the napolitana'], rLongNap: ['Long napolitana', '+1 for each further card in sequence (K, knight, fante…)'], rNameMiss: ['Three of a kind: missing suit', 'Declaring three of a kind also names the missing suit'], akMiss: s => `no ${s}`,
     rThirds: ['Leftover thirds to last trick', 'Last trick tops the hand up to 11 instead of +1'], rSignals: ['Signals to partner', 'Knock, slide and last-card (4 players only)'],
-    rClockwise: ['Play clockwise', 'Otherwise play goes counter-clockwise'],
+    rClockwise: ['Play clockwise', 'Otherwise play goes counter-clockwise'], rOff: 'off',
     akuzaName: d => d.type === 'napolitana' ? 'napolitana' : `${d.type === 'four' ? 'four' : 'three'} ${({ '3': 'threes', '2': 'twos', A: 'aces' })[d.r]}`,
     playersN: n => `${n} players`, modeN: n => ({ p4: 'pairs', s4: '4 players', s3: '3 players', d2: 'double-handed' })[n],
     handWonBy: n => `${n} wins the hand.`, handTie: 'Tie.', pairNote: 'Double: 4 cards, everyone plays twice per trick.', cardsN: n => n === 4 ? '4 cards · double' : '3 cards',
@@ -11051,8 +11046,8 @@ const STR = {
     },
     lastTrick: 'Last trick', lastBtn: 'Last trick button', resumeOpt: 'Continue game', newOpt: 'New game', noLast: 'No trick has been played yet.', took: n => `Taken by: ${n}`, pts: 'points',
     handWon: 'You won the hand!', handLost: 'You lost the hand.', handDraw: 'Draw, 60 : 60.',
-    matchWon: 'The match is yours!', matchLost: 'Match lost.', youWon: 'YOU WON!', youLost: 'YOU LOST!',
-    next: 'Next hand', again: 'New match', home: 'Menu',
+    matchWon: 'You won!', matchLost: 'You lost', youWon: 'YOU WON!', youLost: 'YOU LOST!',
+    next: 'Next hand', again: 'New game', home: 'Home',
     pass_r: 'made it', fall_r: 'fell', hang_r: 'hangs', stiglja: 'all tricks', callerShort: 'called',
     pisanka: 'Score sheet', handNo: '#',
     quit: 'Leave this match?', quitSub: 'The current match will not be saved.', yes: 'Leave', no: 'Keep playing',
@@ -11434,7 +11429,7 @@ function renderHome() {
   }
   fitTitle(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTitle);
   $('#goSet').onclick = showSettings;
-  { const r = $('#goRejoin'); if (r) r.onclick = () => { joinTable(S.netTable.id, false, true); status(L().reconnecting, true); $('#home').hidden = true; $('#table').hidden = false; }; }
+  { const r = $('#goRejoin'); if (r) r.onclick = () => { joinTable(S.netTable.id, false, true); status(L().reconnecting, true); showScreen($('#table')); }; }
   $('#goStats').onclick = showStats;
   // a tile starts the game with the last settings, or carries on the saved one; options live on the game screen
   for (const g of ['b', 't', 'h']) $('#go' + g.toUpperCase()).onclick = () => resumeChoice(hasSave(g), () => startGame(g, true), () => startGame(g, false));
@@ -11499,7 +11494,7 @@ function resumeChoice(saved, onResume, onNew) {
   openSheet(`<div class="btns"><button class="pri" id="rsC">${t.resumeOpt}</button><button class="sec" id="rsN">${t.newOpt}</button></div>`,
     v => { v.querySelector('#rsC').onclick = () => { closeSheet(); onResume(); }; v.querySelector('#rsN').onclick = () => { closeSheet(); onNew(); }; });
 }
-function showHome() { token++; pending = null; G = null; closeSheet(); $('#table').hidden = true; $('#sol').hidden = true; $('#uno').hidden = true; $('#poker').hidden = true; $('#remi').hidden = true; $('#tablic').hidden = true; $('#gin').hidden = true; $('#pref').hidden = true; $('#ulti').hidden = true; $('#snaps').hidden = true; $('#pile').hidden = true; $('#bridge').hidden = true; $('#home').hidden = false; renderHome(); }
+function showHome() { token++; pending = null; G = null; closeSheet(); showScreen($('#home')); renderHome(); }
 // the title shrinks until the header buttons fit on narrow phones and wide fonts
 function fitTitle() {
   const h = document.querySelector('.hbar h1'); if (!h) return;
@@ -12169,7 +12164,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v138</p>
+    <p class="muted credit">v139</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
@@ -12201,8 +12196,8 @@ function showStats() {
   const solRow = k => { const x = ss[k]; return x ? `<div class="decl"><div><span>${u.played}</span><b>${x.played}</b></div><div><span>${u.wonN}</span><b>${x.won} (${x.played ? Math.round(x.won / x.played * 100) : 0}%)</b></div>${x.bestTime ? `<div><span>${u.best}</span><b>${Math.floor(x.bestTime / 60)}:${String(x.bestTime % 60).padStart(2, '0')}</b></div>` : ''}${x.bestScore !== null && x.bestScore !== undefined ? `<div><span>${u.bestScore}</span><b>${x.bestScore}</b></div>` : ''}<div><span>${u.streak}</span><b>${x.streak || 0} / ${x.bestStreak || 0}</b></div></div>` : '<p class="muted">·</p>'; };
   const solStats = `<h4>${u.name} · ${u.draw1}</h4>${solRow('d1')}<h4>${u.name} · ${u.draw3}</h4>${solRow('d3')}`;
   const us = S.unoStats || {};
-  const unoStats = `<h4>${t.uno.name}</h4><table class="stats"><thead><tr><th class="corner"><span>${t.level}</span></th>${['classic', 'flip'].map(v => `<th>${t.uno[v]}</th>`).join('')}</tr></thead>
-    <tbody>${LV.map(l => `<tr><th>${t.lvShort[l]}</th>${['classic', 'flip'].map(v => { const r = (us[v] || {})[l]; return r ? `<td><b class="sw">${r[0]}</b><b class="sl">${r[1]}</b></td>` : '<td class="se">·</td>'; }).join('')}</tr>`).join('')}</tbody></table>`;
+  const unoStats = `<h4>${t.uno.name}</h4><table class="stats"><thead><tr><th class="corner"><span>${t.level}</span></th>${['classic', 'flip', 'nomercy'].map(v => `<th>${t.uno[v]}</th>`).join('')}</tr></thead>
+    <tbody>${LV.map(l => `<tr><th>${t.lvShort[l]}</th>${['classic', 'flip', 'nomercy'].map(v => { const r = (us[v] || {})[l]; return r ? `<td><b class="sw">${r[0]}</b><b class="sl">${r[1]}</b></td>` : '<td class="se">·</td>'; }).join('')}</tr>`).join('')}</tbody></table>`;
   const ps = S.pokerStats || {};
   const rs = S.remiStats || {};
   const remiStats = `<h4>${t.remi.name}</h4><table class="stats"><thead><tr><th class="corner"><span>${t.level}</span></th><th>${t.remi.name}</th><th>${GinUI.tx().name}</th></tr></thead>
@@ -13040,7 +13035,8 @@ function humanPick(legalIds) {
     let timer = 0;
     const done = card => { clearTimeout(timer); res(card); };
     pending = { legal: new Set(legalIds), res: done }; sel = null; hintId = null; hintMsg = null; renderHand();
-    if (takeoverMs()) timer = setTimeout(() => {
+    // offline only: online the table's own timer has a server bot play for an idle player
+    if (takeoverMs() && !G.online) timer = setTimeout(() => {
       if (!pending || pending.res !== done) return;
       pending = null; sel = null; hintId = null; hintMsg = null; $('#bHint').hidden = true; renderHand();
       done(AI.play(G.game, G, 0, lvOf(0) || 'average', AIO));
@@ -13193,7 +13189,7 @@ function startGame(game, resume) {
   const saved = resume && hasSave(game) ? S.offSaves[game] : null;
   if (saved) {
     G = deserG(saved.G);
-    $('#home').hidden = true; $('#table').hidden = false; $('#center').innerHTML = '';
+    showScreen($('#table')); $('#center').innerHTML = '';
     const my = token;
     requestAnimationFrame(() => { layoutSizes(); });
     (game === 'b' ? briskulaMatch(my, saved.at) : game === 't' ? tresetaMatch(my, saved.at) : belaMatch(my, saved.at)).catch(e => { if (!(e instanceof Abort)) { console.error(e); } });
@@ -13207,7 +13203,7 @@ function startGame(game, resume) {
   G.turn = null;
   G.lv = { partner: S[game + 'Partner'], opp: S[game + 'Level'] };
   { const lv = {}; for (const x of G.seats) if (x !== 0) lv[x] = lvOf(x); G.names = { 0: L().names[0], ...pickBotNames(lv) }; }
-  $('#home').hidden = true; $('#table').hidden = false;
+  showScreen($('#table'));
   $('#center').innerHTML = '';
   const my = token;
   requestAnimationFrame(() => { layoutSizes(); });
@@ -13389,7 +13385,7 @@ function humanBid(isDealer) {
     let timer = 0;
     const done = v => { clearTimeout(timer); setAction(''); res(v); };
     $('#action').querySelectorAll('button[data-s]').forEach(b => b.onclick = () => { if (b.disabled) return; done(+b.dataset.s); });
-    if (takeoverMs()) timer = setTimeout(() => done(AI.bid(G, 0, lvOf(0) || 'average')), takeoverMs());
+    if (takeoverMs() && !G.online) timer = setTimeout(() => done(AI.bid(G, 0, lvOf(0) || 'average')), takeoverMs());
   });
 }
 function scoreSheetHTML(row, mw) {
@@ -13583,7 +13579,12 @@ const optsLine = (g, o) => { const t = L(), lv = o.oppLevel && o.oppLevel !== 'a
 const optsCore = (g, o) => {
   const t = L();
   if (g === 'b') { const m = o.mode || 'p4'; return `${({ p4: '4 · ', d2: '2 · ' })[m] || ''}${t.modeN(m)} · ${t.target(+o.target || 3)}`; }
-  if (g === 't') return `${t.tModeN(+o.players === 2 ? 2 : 4)} · ${t.hTo} ${+o.target || 41}`;
+  if (g === 't') {
+    // the host's local rules, where they differ from the usual ones
+    const rules = [['akuze', true, t.rAkuze], ['longNap', false, t.rLongNap], ['nameMiss', false, t.rNameMiss], ['thirdsToLast', false, t.rThirds], ['signals', true, t.rSignals], ['clockwise', false, t.rClockwise]]
+      .filter(([k, d]) => (o[k] === undefined ? d : !!o[k]) !== d).map(([k, d, lab]) => d ? `${lab[0]}: ${t.rOff}` : lab[0]);
+    return `${t.tModeN(+o.players === 2 ? 2 : 4)} · ${t.hTo} ${+o.target || 41}${rules.map(r => ' · ' + r).join('')}`;
+  }
   if (g === 'p') return `${t.playersN(o.players || 6)} · ${o.variant === 'draw' ? t.poker.draw : t.poker.holdem} · ${o.blinds === 'fast' ? t.poker.fast : t.poker.slow}`;
   if (g === 'c') return BridgeUI.tx().name;
   if (g === 'w' || g === 'j') { const u = PileUI.tx(); return `${u[g]} · ${t.playersN(+o.players || 2)}${g === 'w' && +o.len ? ' · ' + u.v['r' + o.len] : ''}${g === 'j' && o.pairs === 'on' ? ' · ' + u.f.pairs : ''}`; }
@@ -13839,11 +13840,11 @@ async function handleNet(m) {
     $('#table').classList.remove('online-new', 'net-l', 'net-p', 'net-r'); $('#trumpChip').style.display = '';
     S.netTable = { id: NET.id, game: NET.info && NET.info.game, at: Date.now() }; save();
     closeSheet(); token++; pending = null; sel = null;
-    $('#home').hidden = true; $('#table').hidden = false; $('#center').innerHTML = '';
+    showScreen($('#table')); $('#center').innerHTML = '';
     return;
   }
   if (m.t === 'state') {
-    if (!NET.started) { NET.started = true; closeSheet(); token++; $('#home').hidden = true; $('#table').hidden = false; }
+    if (!NET.started) { NET.started = true; closeSheet(); token++; showScreen($('#table')); }
     $('#table').classList.add('online');
     if (m.names) NET.names = m.names;
     G = m.view; G.online = true; G.names = NET.names; G.myPts = NET.myPts || 0; netOpts(G);
@@ -14098,7 +14099,7 @@ async function askHuman(req) {
 }
 // theme colour follows the active game's outer backdrop colour (status bar / bottom strip where the browser uses it); home resets it
 {
-  const ids = ['sol', 'poker', 'remi', 'tablic', 'gin', 'pref', 'bridge', 'uno', 'ulti', 'snaps', 'pile'], tc = document.querySelector('meta[name=theme-color]');
+  const ids = [...document.querySelectorAll('#app > section')].map(x => x.id).filter(i => i !== 'home' && i !== 'table'), tc = document.querySelector('meta[name=theme-color]');
   const sync = () => {
     if (!tc) return;
     const el = ids.map(i => document.getElementById(i)).find(e => e && !e.hidden);

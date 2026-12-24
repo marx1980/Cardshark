@@ -58,8 +58,7 @@ const PrefUI = (() => {
 
   function show() {
     root = document.querySelector('#pref');
-    for (const id of ['#home', '#table', '#sol', '#uno', '#poker', '#remi', '#tablic', '#gin', '#bridge']) { const el = document.querySelector(id); if (el) el.hidden = true; }
-    root.hidden = false; root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
+    showScreen(root); root.style.setProperty('--rr', Cards.frRatio(api.S.fDeck));
     root.innerHTML = `<header class="ubar"><button class="ib" id="prHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="chip score" id="prScore"></div>
       <button class="ib" id="prLast" aria-label="${api.L().lastTrick}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg></button>

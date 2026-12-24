@@ -178,10 +178,18 @@ class Runner {
           try {
             if (st.street === 'draw') Poker.discard(st, seat, Array.isArray(a.draw) ? a.draw : Array.isArray(a.discard) ? a.discard : Array.isArray(a.indices) ? a.indices : (() => { throw Error('draw'); })());
             else Poker.act(st, seat, { action: a.action || a.kind || a.move || a.act, to: a.to });
-          } catch (_) {
-            a = Poker.bot(st, seat);
-            if (st.street === 'draw') Poker.discard(st, seat, a.draw || []);
-            else Poker.act(st, seat, { action: a.action, to: a.to });
+          } catch (e) {
+            // an illegal move from a player is refused and the turn is asked again; only a bot's (or an absent player's) fallback is replaced
+            if (this.fromHuman) { this.io.send(seat, { t: 'reject', rule: 'bad' }); continue; }
+            a = this.pokerBot(st, seat);
+            try {
+              if (st.street === 'draw') Poker.discard(st, seat, a.draw || []);
+              else Poker.act(st, seat, { action: a.action, to: a.to });
+            } catch (_) {
+              a = Poker.bot(st, seat);
+              if (st.street === 'draw') Poker.discard(st, seat, a.draw || []);
+              else Poker.act(st, seat, { action: a.action, to: a.to });
+            }
           }
           if (!drawing && st.seats[seat].last) PokerAI.observe(this.pokerModel, st, seat, st.seats[seat].last.a, preflop);
           this.emit({ k: 'action', seat, action: st.seats[seat].last, street: st.street });
@@ -327,6 +335,8 @@ class Runner {
             const sevenTarget = this.io.isHuman(p) && Number.isInteger(a.sevenTarget) ? absSeat(a.sevenTarget, p, st.n) : a.sevenTarget;
             try { Unico.play(st, p, id, a.color, sevenTarget); played = true; }
             catch (_) {
+              // an illegal card from a player is refused and the turn is asked again
+              if (this.fromHuman) { this.io.send(p, { t: 'reject', rule: 'bad' }); continue; }
               const b = Unico.bot(st, p);
               if (b.action === 'draw') { const d = Unico.drawTurn(st, p); if (d.playable) Unico.passAfterDraw(st, p); }
               else { Unico.play(st, p, b.card, b.color, b.sevenTarget); played = true; }
