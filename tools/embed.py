@@ -10,6 +10,7 @@ PARTS = [('tablic.js', 'server/src/tablic.js'), ('tablic-ui.js', '_src/tablic-ui
          ('gin.js', 'server/src/gin.js'), ('gin-ui.js', '_src/gin-ui.js'),
          ('pref.js', 'server/src/pref.js'), ('pref-ui.js', '_src/pref-ui.js'),
          ('ulti.js', 'server/src/ulti.js'), ('ulti-ui.js', '_src/ulti-ui.js'),
+         ('snaps.js', 'server/src/snaps.js'), ('snaps-ui.js', '_src/snaps-ui.js'),
          ('pokerbot.js', 'server/src/pokerbot.js')]
 APP = '<script>// ===================== APP (UI + game flow) ====================='
 for name, path in PARTS:
