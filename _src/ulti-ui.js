@@ -11,14 +11,14 @@ const UltiUI = (() => {
       comp: { P: 'Parti', F: '40-100', T: '20-100', U: 'Ulti', A: '4 asa', D: 'Durchmars', B: 'Betli' }, red: 'Piros ♥', openL: 'Terített', ntD: 'Durchmars bez aduta', ntB: 'Betli', kontraL: ['Kontra', 'Rekontra', 'Subkontra', 'Hirskontra', 'Mordkontra', 'Mordrekontra'], kontra: 'Kontra',
       sil: { U: 'Ulti', D: 'Durchmars', A: '4 asa', H: '100' }, err: { bad: 'Ne ide', follow: 'Ne smiješ ovu kartu', bid: 'Ta licitacija nije moguća', turn: 'Nisi na redu', discard: 'Odaberi 2 karte', take: 'Prvo uzmi talon' },
       f: { deals: 'Dijeljenja', kontra: 'Kontra', red: 'Piros (♥) duplo', aces: 'Licitacija 4 asa', silent: 'Tihi bonusi', open: 'Otvoreni betli i durchmars', overtake: 'Obvezno nadbiti', hold7: 'Zadrži adutsku 7 za ulti' },
-      v: { on: 'Da', off: 'Ne', one: 'Kontra + rekontra', full: 'Do kraja' } },
+      v: { on: 'Da', off: 'Ne', one: 'Kontra + rekontra', full: 'Do kraja' }, declT: 'Zvanja', noDecl: 'Nema zvanja' },
     en: { name: 'Ulti', you: 'You', pass: 'Pass', take: 'Take talon', bid: 'Bid', deal: (n, m) => `Deal ${n}/${m}`, yourTurn: 'Your turn', bidding: n => `${n} is bidding…`, playing: n => `${n} is playing…`, waitingFor: n => `${n} is deciding…`,
       pickDis: 'Pick 2 cards to discard and a bid', takeQ: 'Take the talon or pass?', declareT: 'Choose trumps', kontraQ: 'Double?', next: 'Next', won: 'You won!', lost: 'You lost', again: 'New game', home: 'Home',
       made: 'Made', down: 'Down', total: 'Total', declarer: 'Declarer', tricks: 'Tricks', points: 'Points', def: 'Defence', silent: 'Silent bonus', talonL: 'Talon', noTrump: 'No trumps', value: 'Value', open: 'Open',
       comp: { P: 'Parti', F: '40-100', T: '20-100', U: 'Ulti', A: 'Four aces', D: 'Durchmars', B: 'Betli' }, red: 'Piros ♥', openL: 'Open', ntD: 'Durchmars (no trumps)', ntB: 'Betli', kontraL: ['Kontra', 'Rekontra', 'Subkontra', 'Hirskontra', 'Mordkontra', 'Mordrekontra'], kontra: 'Double',
       sil: { U: 'Ulti', D: 'Durchmars', A: 'Four aces', H: '100' }, err: { bad: 'Not allowed', follow: 'You can’t play that card', bid: 'That bid is not possible', turn: 'Not your turn', discard: 'Pick 2 cards', take: 'Take the talon first' },
       f: { deals: 'Deals', kontra: 'Kontra', red: 'Piros (♥) counts double', aces: 'Four-aces bid', silent: 'Silent bonuses', open: 'Open betli & durchmars', overtake: 'Must beat the trick', hold7: 'Hold the trump 7 for ulti' },
-      v: { on: 'On', off: 'Off', one: 'Kontra + rekontra', full: 'Up to the end' } }
+      v: { on: 'On', off: 'Off', one: 'Kontra + rekontra', full: 'Up to the end' }, declT: 'Declarations', noDecl: 'No declarations' }
   };
   const tx = () => TX[api.S.lang === 'hr' ? 'hr' : 'en'];
   const PFX = 'ul_';
@@ -64,6 +64,7 @@ const UltiUI = (() => {
       <div class="tbstatus" id="ulStatus"></div><div class="brbox" id="ulBox"></div><div class="brhand" id="ulHand"></div>`;
     landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#ulHome').onclick = leave; $('#ulRules').onclick = () => api.showRules('i'); $('#ulLast').onclick = lastTrickSheet; $('#ulSet').onclick = () => api.showOpts('i');
+    $('#ulCtr').onclick = () => { if (cur && (cur.phase === 'play' || cur.phase === 'done')) declSheet(); };
     $('#ulHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) handTap(el.dataset.id); };
     $('#ulBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
   }
@@ -125,8 +126,10 @@ const UltiUI = (() => {
     if (!cur || !root) return;
     const t = tx(), v = cur, b = v.bidId ? bidOf(v.bidId) : null;
     $('#ulScore').innerHTML = `<span>${t.you}</span><b>${v.scores[0]}</b><small>${v.deal}/${v.deals}</small>`;
-    const ctr = $('#ulCtr'), won = [0, 1, 2].map(i => `<span>${i === 0 ? t.you : esc(nameOf(i))} <b>${v.won[i]}</b></span>`).join('');
-    if (b && v.phase !== 'bid') ctr.innerHTML = `<span class="brct">${bidName(b)}</span>${b.nt ? '' : suitI(v.trump, 18)}${v.kon && Object.keys(v.kon.lv).length ? `<span class="brct">${Object.entries(v.kon.lv).map(([c, l]) => `${t.comp[c]} ×${2 ** l}`).join(' ')}</span>` : ''}<span>${t.declarer}: <b>${esc(nameOf(v.declarer))}</b></span>${v.phase === 'play' || v.phase === 'done' ? won : ''}`;
+    const pl = v.phase === 'play' || v.phase === 'done', mar = i => (v.decl || []).filter(m => m.seat === i).map(m => ` <span class="zv">${suitI(m.suit, 12)} ${m.pts}</span>`).join('');
+    const ctr = $('#ulCtr'), won = [0, 1, 2].map(i => `<span>${i === 0 ? t.you : esc(nameOf(i))} <b>${v.won[i]}</b>${mar(i)}</span>`).join('');
+    ctr.style.cursor = b && pl ? 'pointer' : '';
+    if (b && v.phase !== 'bid') ctr.innerHTML = `<span class="brct">${bidName(b)}</span>${b.nt ? '' : suitI(v.trump, 18)}${v.kon && Object.keys(v.kon.lv).length ? `<span class="brct">${Object.entries(v.kon.lv).map(([c, l]) => `${t.comp[c]} ×${2 ** l}`).join(' ')}</span>` : ''}<span>${t.declarer}: <b>${esc(nameOf(v.declarer))}</b></span>${pl ? won : ''}`;
     else ctr.innerHTML = `<span>${t.deal(v.deal, v.deals)}</span>${v.high ? `<span class="brct">${bidName(bidOf(v.high.id))}</span><span><b>${esc(nameOf(v.high.seat))}</b></span>` : ''}`;
     const seats = $('#ulSeats'); seats.replaceChildren();
     for (let i = 1; i < 3; i++) {
@@ -196,6 +199,16 @@ const UltiUI = (() => {
       ? `<h3>${api.L().lastTrick}</h3><div class="lasttr">${l.trick.map(x => `<div class="tbc">${face(x.card)}</div>`).join('')}</div><p class="muted">${esc(nameOf(l.winner))}</p>`
       : `<h3>${api.L().lastTrick}</h3><p>${api.L().noLast}</p>`;
     api.openSheet(`${html}<div class="btns"><button class="pri" id="lx">${api.L().close}</button></div>`, v => v.querySelector('#lx').onclick = api.closeSheet);
+  }
+
+  // marriages announced this deal: each player's king and over with the points
+  function declSheet() {
+    const t = tx(), per = {}, deck = U.makeDeck(), byId = id => deck.find(c => c.id === id);
+    for (const m of (cur && cur.decl) || []) (per[m.seat] = per[m.seat] || []).push(m);
+    const group = m => `<span style="display:flex;align-items:center;gap:8px"><span class="zcards">${['K', 'O'].map(r => `<span class="svgc">${face(byId(m.suit + r))}</span>`).join('')}</span><span class="zv">${m.pts}</span></span>`;
+    const rows = Object.keys(per).map(s => `<div class="zseat"><div class="zname">${esc(nameOf(+s))}</div><div class="zgroups">${per[s].map(group).join('')}</div></div>`).join('');
+    api.openSheet(`<h3>${t.declT}</h3><div class="zlist">${rows || `<p class="muted">${t.noDecl}</p>`}</div><div class="btns"><button class="pri" id="lx">${api.L().close}</button></div>`,
+      v => { v.querySelector('#lx').onclick = api.closeSheet; v.onclick = e => { if (e.target === v) api.closeSheet(); }; });
   }
 
   // ---------------------------------------------------------------- events (queued)

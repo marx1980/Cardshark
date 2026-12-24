@@ -320,6 +320,12 @@ table.stats td b{display:inline-block;min-width:1.4em;font-size:15px}
 .zcards{display:flex}
 .zcards .svgc{width:52px;margin-left:-20px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
 .zcards .svgc:first-child{margin-left:0}
+.zaks{display:flex;flex-direction:column;gap:8px}
+.zak{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;min-height:28px}
+.zak .zd{font-size:14.5px;min-width:9.5em}.zak .zd b{margin-left:5px}
+.sheet .brgrid{width:auto;max-height:none;background:#fff;border-color:var(--sheet-line);margin:8px 0 14px}
+.sheet .brgrid>b{color:var(--sheet-muted)}.sheet .brgrid>b.me{color:var(--sheet-ink)}
+.brgrid span b{font-size:inherit;color:inherit;padding:0}.brgrid span b.red{color:#e8776b}.sheet .brgrid span b.red{color:#c0302a}
 .sheet .small{font-size:12.5px}
 .mini{display:flex;height:34px}
 .mini .svgc{width:22px;margin-left:-14px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}
@@ -6329,10 +6335,10 @@ const BridgeUI = (() => {
   const TX = {
     hr: { name: 'Bridž', we: 'Mi', they: 'Oni', you: 'Ti', partner: 'Partner', pass: 'Pas', x: 'Kontra', xx: 'Rekontra', dummy: 'Dummy', decl: 'Igrač', contract: 'Ugovor', vul: 'Zona', games: 'Igre', above: 'Iznad', below: 'Ispod', total: 'Ukupno',
       yourBid: 'Tvoja licitacija', yourTurn: 'Tvoj potez', bidding: n => `${n} licitira…`, playing: n => `${n} igra…`, dummyTurn: 'Igraš iz dummyja', next: 'Dalje', won: 'Pobjeda!', lost: 'Poraz', again: 'Nova igra', home: 'Početna',
-      passedOut: 'Svi pas', made: 'Ispunjeno', down: 'Pad', tricks: 'Štihovi', deal: n => `${n}. dijeljenje`, nt: 'BA', bad: 'Ne ide', score: 'Rezultat', lead: 'Izlaz', rubber: 'Rubber', over: 'Preko', under: 'Pad', slam: 'Slem', grand: 'Veliki slem', insult: 'Bonus', contractPts: 'Ugovor', rubberB: 'Rubber bonus', level: 'Razina', trick: 'Štih' },
+      passedOut: 'Svi pas', made: 'Ispunjeno', down: 'Pad', tricks: 'Štihovi', deal: n => `${n}. dijeljenje`, nt: 'BA', bad: 'Ne ide', score: 'Rezultat', lead: 'Izlaz', rubber: 'Rubber', over: 'Preko', under: 'Pad', slam: 'Slem', grand: 'Veliki slem', insult: 'Bonus', contractPts: 'Ugovor', rubberB: 'Rubber bonus', level: 'Razina', trick: 'Štih', auction: 'Licitacija', bids: 'Lic.' },
     en: { name: 'Bridge', we: 'We', they: 'They', you: 'You', partner: 'Partner', pass: 'Pass', x: 'Double', xx: 'Redouble', dummy: 'Dummy', decl: 'Declarer', contract: 'Contract', vul: 'Vul', games: 'Games', above: 'Above', below: 'Below', total: 'Total',
       yourBid: 'Your bid', yourTurn: 'Your turn', bidding: n => `${n} is bidding…`, playing: n => `${n} is playing…`, dummyTurn: 'Play from the dummy', next: 'Next', won: 'You won!', lost: 'You lost', again: 'New game', home: 'Home',
-      passedOut: 'Passed out', made: 'Made', down: 'Down', tricks: 'Tricks', deal: n => `Deal ${n}`, nt: 'NT', bad: 'Not allowed', score: 'Score', lead: 'Lead', rubber: 'Rubber', over: 'Overtricks', under: 'Undertricks', slam: 'Slam', grand: 'Grand slam', insult: 'Bonus', contractPts: 'Contract', rubberB: 'Rubber bonus', level: 'Level', trick: 'Trick' }
+      passedOut: 'Passed out', made: 'Made', down: 'Down', tricks: 'Tricks', deal: n => `Deal ${n}`, nt: 'NT', bad: 'Not allowed', score: 'Score', lead: 'Lead', rubber: 'Rubber', over: 'Overtricks', under: 'Undertricks', slam: 'Slam', grand: 'Grand slam', insult: 'Bonus', contractPts: 'Contract', rubberB: 'Rubber bonus', level: 'Level', trick: 'Trick', auction: 'Auction', bids: 'Bids' }
   };
   const tx = () => TX[api.S.lang === 'hr' ? 'hr' : 'en'];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -6363,6 +6369,7 @@ const BridgeUI = (() => {
       <div class="tbstatus" id="brStatus"></div><div class="brbox" id="brBox"></div><div class="brhand" id="brHand"></div>`;
     landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#brHome').onclick = leave; $('#brRules').onclick = () => api.showRules('c'); $('#brLast').onclick = lastTrickSheet; $('#brSet').onclick = () => api.showOpts('c'); $('#brScore').onclick = scoreSheet;
+    $('#brCtr').onclick = () => { if (cur && cur.contract) auctionSheet(); };
     $('#brHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) playTap(el.dataset.id, 0); };
     $('#brDummy').onclick = e => { const el = e.target.closest('.tbc'); if (el) playTap(el.dataset.id, cur.dummy); };
     $('#brBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
@@ -6414,8 +6421,9 @@ const BridgeUI = (() => {
     const ctr = $('#brCtr');
     if (v.contract) {
       const c = v.contract;
-      ctr.innerHTML = `<span class="brct">${c.level}${denH(c.den)}${c.dbl === 2 ? ' XX' : c.dbl === 1 ? ' X' : ''}</span><span>${t.decl}: <b>${esc(nameOf(c.decl))}</b></span><span class="brwon">${t.we} <b>${v.won[0]}</b> · ${t.they} <b>${v.won[1]}</b></span>`;
+      ctr.innerHTML = `<span class="brct">${c.level}${denH(c.den)}${c.dbl === 2 ? ' XX' : c.dbl === 1 ? ' X' : ''}</span><span>${t.decl}: <b>${esc(nameOf(c.decl))}</b></span><span class="brwon">${t.we} <b>${v.won[0]}</b> · ${t.they} <b>${v.won[1]}</b></span><span class="zv">${t.bids}</span>`;
     } else ctr.innerHTML = `<span>${t.deal(v.deal)}</span><span>${t.vul}: ${v.vul[0] ? t.we : ''}${v.vul[0] && v.vul[1] ? ' · ' : ''}${v.vul[1] ? t.they : ''}${!v.vul[0] && !v.vul[1] ? '–' : ''}</span>`;
+    ctr.style.cursor = v.contract ? 'pointer' : '';
     // seats
     const seats = $('#brSeats'); seats.replaceChildren();
     for (let i = 1; i < 4; i++) {
@@ -6442,12 +6450,7 @@ const BridgeUI = (() => {
     tr.innerHTML = trick.map(x => `<div class="brt ${['b', 'l', 't', 'r'][x.seat]}"><div class="tbc" data-id="${x.card.id}">${face(x.card)}</div></div>`).join('');
     // auction table (during bidding)
     const au = $('#brAuc');
-    if (v.phase === 'bid' || (v.phase === 'new')) {
-      const order = [1, 2, 3, 0], head = ['W', 'N', 'E', 'S'];
-      const cells = []; for (let i = 0; i < ((v.dealer - 1) % 4 + 4) % 4; i++) cells.push('');
-      v.calls.forEach(c => cells.push(callH(c.call)));
-      au.innerHTML = `<div class="brgrid">${order.map(s => `<b class="${s === 0 ? 'me' : ''}">${s === 0 ? t.you : esc(nameOf(s))}</b>`).join('')}${cells.map(c => `<span>${c || ''}</span>`).join('')}</div>`; au.hidden = false;
-    } else au.hidden = true;
+    if (v.phase === 'bid' || (v.phase === 'new')) { au.innerHTML = aucGrid(v); au.hidden = false; } else au.hidden = true;
     // my hand
     const hand = $('#brHand'), mh = v.hands[0] || [], W2 = hand.clientWidth || root.clientWidth || 360, k2 = mh.length;
     const cw2 = Math.max(34, Math.min(62, Math.floor((W2 - 16) / (1 + 0.55 * Math.max(0, k2 - 1)))));
@@ -6471,6 +6474,18 @@ const BridgeUI = (() => {
         <div class="brpx"><button class="ubtn" data-a="pass">${t.pass}</button><button class="ubtn" data-a="x" ${legal.some(x => x.t === 'x') ? '' : 'disabled'}>${t.x}</button><button class="ubtn" data-a="xx" ${legal.some(x => x.t === 'xx') ? '' : 'disabled'}>${t.xx}</button></div>`;
       box.hidden = false;
     } else { box.innerHTML = ''; box.hidden = true; }
+  }
+  // the auction grid: columns left, partner, right, me; blank cells up to the dealer
+  function aucGrid(v) {
+    const t = tx(), order = [1, 2, 3, 0], cells = [];
+    for (let i = 0; i < ((v.dealer - 1) % 4 + 4) % 4; i++) cells.push('');
+    v.calls.forEach(c => cells.push(callH(c.call)));
+    return `<div class="brgrid">${order.map(s => `<b class="${s === 0 ? 'me' : ''}">${s === 0 ? t.you : esc(nameOf(s))}</b>`).join('')}${cells.map(c => `<span>${c || ''}</span>`).join('')}</div>`;
+  }
+  function auctionSheet() {
+    if (!cur) return;
+    api.openSheet(`<h3>${tx().auction}</h3>${aucGrid(cur)}<div class="btns"><button class="pri" id="brX">${api.L().close}</button></div>`,
+      s => { s.querySelector('#brX').onclick = api.closeSheet; s.onclick = e => { if (e.target === s) api.closeSheet(); }; });
   }
   function scoreSheet() {
     if (!cur) return; const t = tx(), v = cur;
@@ -8194,7 +8209,7 @@ const PrefUI = (() => {
     // strip
     const ctr = $('#prCtr'), tr3 = `${[0, 1, 2].map(i => `<span>${i === 0 ? t.you : esc(nameOf(i))} <b>${v.won[i]}</b></span>`).join('')}`;
     if (v.phase === 'play' || v.phase === 'done') {
-      ctr.innerHTML = `${v.raspasy ? `<span class="brct">${t.raspasy}</span>` : v.contract === null || v.contract === undefined ? `<span class="brct">${t.passout}</span>` : `<span class="brct">${bidH(v.contract)}</span>${v.kon ? `<span class="brct">×${2 ** v.kon}</span>` : ''}<span>${t.decl}: <b>${esc(nameOf(v.declarer))}</b></span>`}${tr3}`;
+      ctr.innerHTML = `${v.raspasy ? `<span class="brct">${t.raspasy}</span>` : v.contract === null || v.contract === undefined ? `<span class="brct">${t.passout}</span>` : `<span class="brct">${bidH(v.contract)}</span>${v.kon ? `<span class="brct">×${2 ** v.kon}</span>` : ''}${v.noAces ? `<span class="brct">${t.announce}</span>` : ''}<span>${t.decl}: <b>${esc(nameOf(v.declarer))}</b></span>`}${tr3}`;
     } else if (v.phase === 'whist' || v.phase === 'declare' || v.phase === 'talon') {
       ctr.innerHTML = `<span class="brct">${bidH(v.contract !== null && v.contract !== undefined ? v.contract : v.high.idx)}</span><span>${t.decl}: <b>${esc(nameOf(v.declarer))}</b></span>`;
     } else ctr.innerHTML = `<span>${v.opts.scoring === 'pool' || !v.deals ? t.dealN(v.deal) : t.deal(v.deal, v.deals)}</span>${v.high ? `<span class="brct">${bidH(v.high.idx)}</span><span><b>${esc(nameOf(v.high.seat))}</b></span>` : ''}`;
@@ -9021,14 +9036,14 @@ const UltiUI = (() => {
       comp: { P: 'Parti', F: '40-100', T: '20-100', U: 'Ulti', A: '4 asa', D: 'Durchmars', B: 'Betli' }, red: 'Piros ♥', openL: 'Terített', ntD: 'Durchmars bez aduta', ntB: 'Betli', kontraL: ['Kontra', 'Rekontra', 'Subkontra', 'Hirskontra', 'Mordkontra', 'Mordrekontra'], kontra: 'Kontra',
       sil: { U: 'Ulti', D: 'Durchmars', A: '4 asa', H: '100' }, err: { bad: 'Ne ide', follow: 'Ne smiješ ovu kartu', bid: 'Ta licitacija nije moguća', turn: 'Nisi na redu', discard: 'Odaberi 2 karte', take: 'Prvo uzmi talon' },
       f: { deals: 'Dijeljenja', kontra: 'Kontra', red: 'Piros (♥) duplo', aces: 'Licitacija 4 asa', silent: 'Tihi bonusi', open: 'Otvoreni betli i durchmars', overtake: 'Obvezno nadbiti', hold7: 'Zadrži adutsku 7 za ulti' },
-      v: { on: 'Da', off: 'Ne', one: 'Kontra + rekontra', full: 'Do kraja' } },
+      v: { on: 'Da', off: 'Ne', one: 'Kontra + rekontra', full: 'Do kraja' }, declT: 'Zvanja', noDecl: 'Nema zvanja' },
     en: { name: 'Ulti', you: 'You', pass: 'Pass', take: 'Take talon', bid: 'Bid', deal: (n, m) => `Deal ${n}/${m}`, yourTurn: 'Your turn', bidding: n => `${n} is bidding…`, playing: n => `${n} is playing…`, waitingFor: n => `${n} is deciding…`,
       pickDis: 'Pick 2 cards to discard and a bid', takeQ: 'Take the talon or pass?', declareT: 'Choose trumps', kontraQ: 'Double?', next: 'Next', won: 'You won!', lost: 'You lost', again: 'New game', home: 'Home',
       made: 'Made', down: 'Down', total: 'Total', declarer: 'Declarer', tricks: 'Tricks', points: 'Points', def: 'Defence', silent: 'Silent bonus', talonL: 'Talon', noTrump: 'No trumps', value: 'Value', open: 'Open',
       comp: { P: 'Parti', F: '40-100', T: '20-100', U: 'Ulti', A: 'Four aces', D: 'Durchmars', B: 'Betli' }, red: 'Piros ♥', openL: 'Open', ntD: 'Durchmars (no trumps)', ntB: 'Betli', kontraL: ['Kontra', 'Rekontra', 'Subkontra', 'Hirskontra', 'Mordkontra', 'Mordrekontra'], kontra: 'Double',
       sil: { U: 'Ulti', D: 'Durchmars', A: 'Four aces', H: '100' }, err: { bad: 'Not allowed', follow: 'You can’t play that card', bid: 'That bid is not possible', turn: 'Not your turn', discard: 'Pick 2 cards', take: 'Take the talon first' },
       f: { deals: 'Deals', kontra: 'Kontra', red: 'Piros (♥) counts double', aces: 'Four-aces bid', silent: 'Silent bonuses', open: 'Open betli & durchmars', overtake: 'Must beat the trick', hold7: 'Hold the trump 7 for ulti' },
-      v: { on: 'On', off: 'Off', one: 'Kontra + rekontra', full: 'Up to the end' } }
+      v: { on: 'On', off: 'Off', one: 'Kontra + rekontra', full: 'Up to the end' }, declT: 'Declarations', noDecl: 'No declarations' }
   };
   const tx = () => TX[api.S.lang === 'hr' ? 'hr' : 'en'];
   const PFX = 'ul_';
@@ -9074,6 +9089,7 @@ const UltiUI = (() => {
       <div class="tbstatus" id="ulStatus"></div><div class="brbox" id="ulBox"></div><div class="brhand" id="ulHand"></div>`;
     landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#ulHome').onclick = leave; $('#ulRules').onclick = () => api.showRules('i'); $('#ulLast').onclick = lastTrickSheet; $('#ulSet').onclick = () => api.showOpts('i');
+    $('#ulCtr').onclick = () => { if (cur && (cur.phase === 'play' || cur.phase === 'done')) declSheet(); };
     $('#ulHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) handTap(el.dataset.id); };
     $('#ulBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
   }
@@ -9135,8 +9151,10 @@ const UltiUI = (() => {
     if (!cur || !root) return;
     const t = tx(), v = cur, b = v.bidId ? bidOf(v.bidId) : null;
     $('#ulScore').innerHTML = `<span>${t.you}</span><b>${v.scores[0]}</b><small>${v.deal}/${v.deals}</small>`;
-    const ctr = $('#ulCtr'), won = [0, 1, 2].map(i => `<span>${i === 0 ? t.you : esc(nameOf(i))} <b>${v.won[i]}</b></span>`).join('');
-    if (b && v.phase !== 'bid') ctr.innerHTML = `<span class="brct">${bidName(b)}</span>${b.nt ? '' : suitI(v.trump, 18)}${v.kon && Object.keys(v.kon.lv).length ? `<span class="brct">${Object.entries(v.kon.lv).map(([c, l]) => `${t.comp[c]} ×${2 ** l}`).join(' ')}</span>` : ''}<span>${t.declarer}: <b>${esc(nameOf(v.declarer))}</b></span>${v.phase === 'play' || v.phase === 'done' ? won : ''}`;
+    const pl = v.phase === 'play' || v.phase === 'done', mar = i => (v.decl || []).filter(m => m.seat === i).map(m => ` <span class="zv">${suitI(m.suit, 12)} ${m.pts}</span>`).join('');
+    const ctr = $('#ulCtr'), won = [0, 1, 2].map(i => `<span>${i === 0 ? t.you : esc(nameOf(i))} <b>${v.won[i]}</b>${mar(i)}</span>`).join('');
+    ctr.style.cursor = b && pl ? 'pointer' : '';
+    if (b && v.phase !== 'bid') ctr.innerHTML = `<span class="brct">${bidName(b)}</span>${b.nt ? '' : suitI(v.trump, 18)}${v.kon && Object.keys(v.kon.lv).length ? `<span class="brct">${Object.entries(v.kon.lv).map(([c, l]) => `${t.comp[c]} ×${2 ** l}`).join(' ')}</span>` : ''}<span>${t.declarer}: <b>${esc(nameOf(v.declarer))}</b></span>${pl ? won : ''}`;
     else ctr.innerHTML = `<span>${t.deal(v.deal, v.deals)}</span>${v.high ? `<span class="brct">${bidName(bidOf(v.high.id))}</span><span><b>${esc(nameOf(v.high.seat))}</b></span>` : ''}`;
     const seats = $('#ulSeats'); seats.replaceChildren();
     for (let i = 1; i < 3; i++) {
@@ -9206,6 +9224,16 @@ const UltiUI = (() => {
       ? `<h3>${api.L().lastTrick}</h3><div class="lasttr">${l.trick.map(x => `<div class="tbc">${face(x.card)}</div>`).join('')}</div><p class="muted">${esc(nameOf(l.winner))}</p>`
       : `<h3>${api.L().lastTrick}</h3><p>${api.L().noLast}</p>`;
     api.openSheet(`${html}<div class="btns"><button class="pri" id="lx">${api.L().close}</button></div>`, v => v.querySelector('#lx').onclick = api.closeSheet);
+  }
+
+  // marriages announced this deal: each player's king and over with the points
+  function declSheet() {
+    const t = tx(), per = {}, deck = U.makeDeck(), byId = id => deck.find(c => c.id === id);
+    for (const m of (cur && cur.decl) || []) (per[m.seat] = per[m.seat] || []).push(m);
+    const group = m => `<span style="display:flex;align-items:center;gap:8px"><span class="zcards">${['K', 'O'].map(r => `<span class="svgc">${face(byId(m.suit + r))}</span>`).join('')}</span><span class="zv">${m.pts}</span></span>`;
+    const rows = Object.keys(per).map(s => `<div class="zseat"><div class="zname">${esc(nameOf(+s))}</div><div class="zgroups">${per[s].map(group).join('')}</div></div>`).join('');
+    api.openSheet(`<h3>${t.declT}</h3><div class="zlist">${rows || `<p class="muted">${t.noDecl}</p>`}</div><div class="btns"><button class="pri" id="lx">${api.L().close}</button></div>`,
+      v => { v.querySelector('#lx').onclick = api.closeSheet; v.onclick = e => { if (e.target === v) api.closeSheet(); }; });
   }
 
   // ---------------------------------------------------------------- events (queued)
@@ -9417,7 +9445,7 @@ const STR = {
     rules: 'Pravila', rulesB: 'Pravila briškule', rulesH: 'Pravila bele',
     settings: 'Postavke', language: 'Jezik',
     sumT: () => `${S.tMode === 2 ? '2 igrača' : '4 igrača · u paru'} · do ${S.tTarget}`, tModeN: n => n === 2 ? '2 · jedan na jedan' : '4 · u paru',
-    akuza: 'Akuža', akuzaPts: 'akuže', drew: 'Vuče ',
+    akuza: 'Akuža', akuzaPts: 'akuže', drew: 'Vuče ', akTitle: 'Akuže', akShort: 'Ak.', akNone: 'Nema akuža',
     localRules: 'Lokalna pravila', sigName: { kucam: 'Kucam!', strisco: 'Strišo', volo: 'Volo' },
     rAkuze: ['Akuže', 'Tri ili četiri trice, dvice, asa i napolitana'], rLongNap: ['Duga napolitana', '+1 za svaku sljedeću kartu u nizu (K, konj, fanat…)'],
     rThirds: ['Ostatak trećina zadnjem štihu', 'Zadnji štih nosi do 11 bodova umjesto +1'], rSignals: ['Znakovi partneru', 'Kucam, strišo i volo (samo u četvero)'],
@@ -9495,7 +9523,7 @@ const STR = {
     rules: 'Rules', rulesB: 'Briscola rules', rulesH: 'Belote rules',
     settings: 'Settings', language: 'Language',
     sumT: () => `${S.tMode === 2 ? '2 players' : '4 players · pairs'} · to ${S.tTarget}`, tModeN: n => n === 2 ? '2 · head to head' : '4 · pairs',
-    akuza: 'Declares', akuzaPts: 'declarations', drew: 'Drew ',
+    akuza: 'Declares', akuzaPts: 'declarations', drew: 'Drew ', akTitle: 'Declarations', akShort: 'Decl.', akNone: 'No declarations',
     localRules: 'Local rules', sigName: { kucam: 'Knock!', strisco: 'Slide', volo: 'Last one' },
     rAkuze: ['Declarations (akuže)', 'Three or four 3s, 2s, aces, and the napolitana'], rLongNap: ['Long napolitana', '+1 for each further card in sequence (K, knight, fante…)'],
     rThirds: ['Leftover thirds to last trick', 'Last trick tops the hand up to 11 instead of +1'], rSignals: ['Signals to partner', 'Knock, slide and last-card (4 players only)'],
@@ -10298,7 +10326,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v129</p>
+    <p class="muted credit">v130</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
@@ -11023,8 +11051,9 @@ function renderBar() {
     if (G.teams > 2) $('#scoreChip').innerHTML = G.seats.map((s, i) => `<span class="k">${esc(name(s)).slice(0, 1)}</span><b>${G.wins[i]}</b>`).join('<span class="k">·</span>');
     else $('#scoreChip').innerHTML = `<span class="k">${t.we}</span><b>${G.wins[0]}</b>:<b>${G.wins[1]}</b><span class="k">${t.they}</span>`;
   } else if (G.game === 't') {
-    $('#trumpChip').style.cursor = 'default';
-    $('#trumpChip').innerHTML = trumpBox(`<span class="tgi"><b>${gameName('t')}</b></span>`);
+    const ak = G.opts.akuze !== false, akTot = ak && G.akuze ? Object.values(G.akuze).reduce((x, ds) => x + ds.reduce((y, d) => y + d.val, 0), 0) : 0;
+    $('#trumpChip').style.cursor = ak ? 'pointer' : 'default';
+    $('#trumpChip').innerHTML = trumpBox(`<span class="tgi"><b>${gameName('t')}</b>${ak ? `<span class="zv">${t.akShort}${akTot ? ' ' + akTot : ''}</span>` : ''}</span>`);
     $('#scoreChip').classList.remove('tight');
     $('#scoreChip').innerHTML = `<span class="k">${t.we}</span><b>${G.score[0]}</b>:<b>${G.score[1]}</b><span class="k">${t.they}</span>`;
   } else {
@@ -11557,7 +11586,27 @@ function showZvanja() {
   if (D.team >= 0) for (const s of D.order) if (s % 2 === D.team) for (const d of D.per[s]) if (d.type !== 'belot') (per[s] = per[s] || []).push(declCardIds(d));
   if (G.belaCalled) (per[G.belaSeat] = per[G.belaSeat] || []).push(['K', 'O'].map(r => 'h' + G.trump + r));
   const rows = Object.keys(per).map(s => `<div class="zseat"><div class="zname">${esc(name(+s))}</div><div class="zgroups">${per[s].map(group).join('')}</div></div>`).join('');
-  openSheet(`<div class="zlist">${rows || `<p class="muted">${t.declNone}</p>`}</div>${close}`, bind);
+  openSheet(`<h3>${t.zvTitle}</h3><div class="zlist">${rows || `<p class="muted">${t.declNone}</p>`}</div>${close}`, bind);
+}
+// Trešeta akuže: the cards of a napolitana or four of a kind; three of a kind is only named (its missing suit is not announced)
+const T_NAP = ['3', '2', 'A', 'K', 'C', 'F', '7', '6', '5', '4'];
+function akuzaCards(d) {
+  if (d.type === 'napolitana') return T_NAP.slice(0, d.len || 3).map(r => 'b' + d.s + r);
+  if (d.type === 'four') return [0, 1, 2, 3].map(s => 'b' + s + d.r);
+  return null;
+}
+function showAkuze() {
+  const t = L();
+  if (!G || G.game !== 't' || G.opts.akuze === false) return;
+  const deck = E.bDeck(), byId = id => deck.find(c => c.id === id), A = G.akuze || {};
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const item = d => { const ids = akuzaCards(d); return `<div class="zak"><span class="zd">${cap(t.akuzaName(d))}<b>+${d.val}</b></span>${ids ? `<span class="zcards">${ids.map(id => `<span class="svgc">${face('t', byId(id))}</span>`).join('')}</span>` : ''}</div>`; };
+  // me first, then in seating order
+  const i0 = Math.max(0, G.seats.indexOf(0)), order = G.seats.slice(i0).concat(G.seats.slice(0, i0));
+  const pairs = G.seats.length === 4;
+  const rows = order.filter(s => (A[s] || []).length).map(s => `<div class="zseat"><div class="zname">${esc(name(s))}${pairs ? `<small>${s % 2 === 0 ? t.we : t.they}</small>` : ''}</div><div class="zaks">${A[s].map(item).join('')}</div></div>`).join('');
+  openSheet(`<h3>${t.akTitle}</h3><div class="zlist">${rows || `<p class="muted">${t.akNone}</p>`}</div><div class="btns"><button class="pri" id="sx">${t.close}</button></div>`,
+    v => { v.querySelector('#sx').onclick = closeSheet; v.onclick = e => { if (e.target === v) closeSheet(); }; });
 }
 function showScore() {
   if (!G || netMulti()) return;
@@ -12216,7 +12265,7 @@ $('#bLast').onclick = showLastTrick;
 $('#bRules').onclick = () => showRules(G ? G.game : 'b');
 $('#bOpts').onclick = () => { if (G && !G.online) showGameSheet(G.game); };
 $('#scoreChip').onclick = showScore; $('#scoreChip').style.cursor = 'pointer';
-$('#trumpChip').onclick = () => { if (G && G.game === 'h') showZvanja(); };
+$('#trumpChip').onclick = () => { if (!G) return; if (G.game === 'h') showZvanja(); else if (G.game === 't') showAkuze(); };
 addEventListener('resize', () => { if (G) layoutSizes(); });
 document.documentElement.lang = S.lang;
 renderHome();

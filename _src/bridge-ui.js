@@ -7,10 +7,10 @@ const BridgeUI = (() => {
   const TX = {
     hr: { name: 'Bridž', we: 'Mi', they: 'Oni', you: 'Ti', partner: 'Partner', pass: 'Pas', x: 'Kontra', xx: 'Rekontra', dummy: 'Dummy', decl: 'Igrač', contract: 'Ugovor', vul: 'Zona', games: 'Igre', above: 'Iznad', below: 'Ispod', total: 'Ukupno',
       yourBid: 'Tvoja licitacija', yourTurn: 'Tvoj potez', bidding: n => `${n} licitira…`, playing: n => `${n} igra…`, dummyTurn: 'Igraš iz dummyja', next: 'Dalje', won: 'Pobjeda!', lost: 'Poraz', again: 'Nova igra', home: 'Početna',
-      passedOut: 'Svi pas', made: 'Ispunjeno', down: 'Pad', tricks: 'Štihovi', deal: n => `${n}. dijeljenje`, nt: 'BA', bad: 'Ne ide', score: 'Rezultat', lead: 'Izlaz', rubber: 'Rubber', over: 'Preko', under: 'Pad', slam: 'Slem', grand: 'Veliki slem', insult: 'Bonus', contractPts: 'Ugovor', rubberB: 'Rubber bonus', level: 'Razina', trick: 'Štih' },
+      passedOut: 'Svi pas', made: 'Ispunjeno', down: 'Pad', tricks: 'Štihovi', deal: n => `${n}. dijeljenje`, nt: 'BA', bad: 'Ne ide', score: 'Rezultat', lead: 'Izlaz', rubber: 'Rubber', over: 'Preko', under: 'Pad', slam: 'Slem', grand: 'Veliki slem', insult: 'Bonus', contractPts: 'Ugovor', rubberB: 'Rubber bonus', level: 'Razina', trick: 'Štih', auction: 'Licitacija', bids: 'Lic.' },
     en: { name: 'Bridge', we: 'We', they: 'They', you: 'You', partner: 'Partner', pass: 'Pass', x: 'Double', xx: 'Redouble', dummy: 'Dummy', decl: 'Declarer', contract: 'Contract', vul: 'Vul', games: 'Games', above: 'Above', below: 'Below', total: 'Total',
       yourBid: 'Your bid', yourTurn: 'Your turn', bidding: n => `${n} is bidding…`, playing: n => `${n} is playing…`, dummyTurn: 'Play from the dummy', next: 'Next', won: 'You won!', lost: 'You lost', again: 'New game', home: 'Home',
-      passedOut: 'Passed out', made: 'Made', down: 'Down', tricks: 'Tricks', deal: n => `Deal ${n}`, nt: 'NT', bad: 'Not allowed', score: 'Score', lead: 'Lead', rubber: 'Rubber', over: 'Overtricks', under: 'Undertricks', slam: 'Slam', grand: 'Grand slam', insult: 'Bonus', contractPts: 'Contract', rubberB: 'Rubber bonus', level: 'Level', trick: 'Trick' }
+      passedOut: 'Passed out', made: 'Made', down: 'Down', tricks: 'Tricks', deal: n => `Deal ${n}`, nt: 'NT', bad: 'Not allowed', score: 'Score', lead: 'Lead', rubber: 'Rubber', over: 'Overtricks', under: 'Undertricks', slam: 'Slam', grand: 'Grand slam', insult: 'Bonus', contractPts: 'Contract', rubberB: 'Rubber bonus', level: 'Level', trick: 'Trick', auction: 'Auction', bids: 'Bids' }
   };
   const tx = () => TX[api.S.lang === 'hr' ? 'hr' : 'en'];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -41,6 +41,7 @@ const BridgeUI = (() => {
       <div class="tbstatus" id="brStatus"></div><div class="brbox" id="brBox"></div><div class="brhand" id="brHand"></div>`;
     landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#brHome').onclick = leave; $('#brRules').onclick = () => api.showRules('c'); $('#brLast').onclick = lastTrickSheet; $('#brSet').onclick = () => api.showOpts('c'); $('#brScore').onclick = scoreSheet;
+    $('#brCtr').onclick = () => { if (cur && cur.contract) auctionSheet(); };
     $('#brHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) playTap(el.dataset.id, 0); };
     $('#brDummy').onclick = e => { const el = e.target.closest('.tbc'); if (el) playTap(el.dataset.id, cur.dummy); };
     $('#brBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
@@ -92,8 +93,9 @@ const BridgeUI = (() => {
     const ctr = $('#brCtr');
     if (v.contract) {
       const c = v.contract;
-      ctr.innerHTML = `<span class="brct">${c.level}${denH(c.den)}${c.dbl === 2 ? ' XX' : c.dbl === 1 ? ' X' : ''}</span><span>${t.decl}: <b>${esc(nameOf(c.decl))}</b></span><span class="brwon">${t.we} <b>${v.won[0]}</b> · ${t.they} <b>${v.won[1]}</b></span>`;
+      ctr.innerHTML = `<span class="brct">${c.level}${denH(c.den)}${c.dbl === 2 ? ' XX' : c.dbl === 1 ? ' X' : ''}</span><span>${t.decl}: <b>${esc(nameOf(c.decl))}</b></span><span class="brwon">${t.we} <b>${v.won[0]}</b> · ${t.they} <b>${v.won[1]}</b></span><span class="zv">${t.bids}</span>`;
     } else ctr.innerHTML = `<span>${t.deal(v.deal)}</span><span>${t.vul}: ${v.vul[0] ? t.we : ''}${v.vul[0] && v.vul[1] ? ' · ' : ''}${v.vul[1] ? t.they : ''}${!v.vul[0] && !v.vul[1] ? '–' : ''}</span>`;
+    ctr.style.cursor = v.contract ? 'pointer' : '';
     // seats
     const seats = $('#brSeats'); seats.replaceChildren();
     for (let i = 1; i < 4; i++) {
@@ -120,12 +122,7 @@ const BridgeUI = (() => {
     tr.innerHTML = trick.map(x => `<div class="brt ${['b', 'l', 't', 'r'][x.seat]}"><div class="tbc" data-id="${x.card.id}">${face(x.card)}</div></div>`).join('');
     // auction table (during bidding)
     const au = $('#brAuc');
-    if (v.phase === 'bid' || (v.phase === 'new')) {
-      const order = [1, 2, 3, 0], head = ['W', 'N', 'E', 'S'];
-      const cells = []; for (let i = 0; i < ((v.dealer - 1) % 4 + 4) % 4; i++) cells.push('');
-      v.calls.forEach(c => cells.push(callH(c.call)));
-      au.innerHTML = `<div class="brgrid">${order.map(s => `<b class="${s === 0 ? 'me' : ''}">${s === 0 ? t.you : esc(nameOf(s))}</b>`).join('')}${cells.map(c => `<span>${c || ''}</span>`).join('')}</div>`; au.hidden = false;
-    } else au.hidden = true;
+    if (v.phase === 'bid' || (v.phase === 'new')) { au.innerHTML = aucGrid(v); au.hidden = false; } else au.hidden = true;
     // my hand
     const hand = $('#brHand'), mh = v.hands[0] || [], W2 = hand.clientWidth || root.clientWidth || 360, k2 = mh.length;
     const cw2 = Math.max(34, Math.min(62, Math.floor((W2 - 16) / (1 + 0.55 * Math.max(0, k2 - 1)))));
@@ -149,6 +146,18 @@ const BridgeUI = (() => {
         <div class="brpx"><button class="ubtn" data-a="pass">${t.pass}</button><button class="ubtn" data-a="x" ${legal.some(x => x.t === 'x') ? '' : 'disabled'}>${t.x}</button><button class="ubtn" data-a="xx" ${legal.some(x => x.t === 'xx') ? '' : 'disabled'}>${t.xx}</button></div>`;
       box.hidden = false;
     } else { box.innerHTML = ''; box.hidden = true; }
+  }
+  // the auction grid: columns left, partner, right, me; blank cells up to the dealer
+  function aucGrid(v) {
+    const t = tx(), order = [1, 2, 3, 0], cells = [];
+    for (let i = 0; i < ((v.dealer - 1) % 4 + 4) % 4; i++) cells.push('');
+    v.calls.forEach(c => cells.push(callH(c.call)));
+    return `<div class="brgrid">${order.map(s => `<b class="${s === 0 ? 'me' : ''}">${s === 0 ? t.you : esc(nameOf(s))}</b>`).join('')}${cells.map(c => `<span>${c || ''}</span>`).join('')}</div>`;
+  }
+  function auctionSheet() {
+    if (!cur) return;
+    api.openSheet(`<h3>${tx().auction}</h3>${aucGrid(cur)}<div class="btns"><button class="pri" id="brX">${api.L().close}</button></div>`,
+      s => { s.querySelector('#brX').onclick = api.closeSheet; s.onclick = e => { if (e.target === s) api.closeSheet(); }; });
   }
   function scoreSheet() {
     if (!cur) return; const t = tx(), v = cur;

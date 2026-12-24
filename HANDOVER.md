@@ -202,3 +202,10 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 ## v129 — Trešeta: keep master cards when out of the led suit
 - `tSane` (both copies): when a bot can't follow suit it discards a card that is neither a master (a 3, or a 2/ace whose higher cards are all played or in its hand) nor, onto the opponents' trick, an ace. With no such card the player chooses as before. `Engine.setTDiscard(false)` turns it off for simulations.
 - Before: Cardshark threw a master in 18% of such discards. Head to head on top of v127's rules, on vs off: Cardshark 29,572 vs 29,295 points (4,500 hands), Pro 20,011 vs 19,327 (3,000 hands).
+
+## v130 — declarations can be checked at any time
+- **Trešeta**: the top-bar chip shows a gold pill (`akShort` "Ak."/"Decl." plus the hand's akuže total, hidden when akuže are off); tapping it opens `showAkuze()`: each player who declared (you first, with Mi/Oni in fours), napolitana and four-of-a-kind with their cards, three of a kind by name only (the engine doesn't record the missing suit, and the app's rules don't announce it). Works online unchanged: every Trešeta view carries all seats' `akuze`.
+- **Bela**: the zvanja sheet (tap the trump chip) got its title (`zvTitle`).
+- **Ulti** (`_src/ulti-ui.js`): marriages stay in the contract strip as pills next to each player's tricks; tapping the strip in play opens `declSheet()` with each player's K + felső and 20/40.
+- **Preferans** (`_src/pref-ui.js`): an announced "No aces" stays in the strip as a badge.
+- **Bridge** (`_src/bridge-ui.js`): once there's a contract the strip ends with a "Lic."/"Bids" pill; tapping the strip opens the whole auction (`auctionSheet`, same grid as during bidding via `aucGrid`). CSS: `.sheet .brgrid` for the light sheet, and `.brgrid span b` so suit symbols inside bids keep their size and red colour (they were 12px and grey on every bid grid).
