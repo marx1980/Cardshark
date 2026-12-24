@@ -2,8 +2,9 @@
 // 32-card Hungarian pack (Piros hearts, Tök bells, Zöld leaves, Makk acorns; 7 8 9 X Alsó Felső Király Ász), 10 cards each and a 2-card talon.
 // Rank with a trump suit (every suit): A X K O U 9 8 7. Without trumps (betli, colourless durchmars): A K O U X 9 8 7.
 // Card points: aces and tens 10 each, last trick 10; a king + over (felső) pair "marriage" announced with the first card is worth 20, or 40 in trumps.
-// Bidding: the player after the dealer takes the talon, discards two cards and bids. The next player may pass or take the talon (the
-// discards), put two cards back and bid higher. Two passes in a row end it. Bids are made of components that are won or lost on their own:
+// Seats run anticlockwise: next(s) is the player on s's right (the app draws seat +1 on the right). Deal, bidding and play go that way.
+// Bidding: the player after the dealer (on the dealer's right) takes the talon, discards two cards face down and bids. The next player may pass or take the talon (the
+// discards, unseen by the others), put two cards back and bid higher. Two passes in a row end it. Bids are made of components that are won or lost on their own:
 //   P Parti (more points than the defenders) 1, F 40-100 4, T 20-100 8, U Ulti (last trick with the trump seven) 4, A Four aces 4,
 //   D Durchmars (all ten tricks) 6, B Betli (no trick, no trumps) 5; open (terített) durchmars 12, open betli (rebetli) 10;
 //   a trump contract in hearts (Piros) counts double. Ulti and four aces alone carry a Parti (+1). A failed Ulti costs double.
@@ -507,6 +508,7 @@ const Ulti = (() => {
       kon: st.kon ? { lv: st.kon.lv, round: st.kon.round || 0, cap: st.kon.cap || 0, el: st.phase === 'kontra' && st.turn === me ? konEligible(st) : [] } : null,
       hand: st.hands && st.hands[me] ? st.hands[me].slice() : [], counts: st.hands ? perm(st.hands.map(h => h.length), me) : [0, 0, 0],
       talon: st.talon && st.took === null && st.hands && st.high && st.high.seat === me ? st.talon.slice() : [],
+      talonN: st.talon && st.took === null && st.hands ? st.talon.length : 0,
       trick: (st.trick || []).map(x => ({ seat: rel(x.seat, me), card: x.card })), trickNo: st.trickNo, won: perm(st.won, me), scores: perm(st.scores, me), leader: rel(st.leader, me),
       decl: (st.decl || []).map(m => ({ ...m, seat: rel(m.seat, me) })),
       open: b && b.open && st.trickNo >= 1 && d !== me && st.hands[d] ? st.hands[d].slice() : [],

@@ -219,3 +219,8 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 - Local rule `nameMiss` (settings: "Tri iste: boja koja fali" / "Three of a kind: missing suit", `S.tNameMiss`, off by default). When on, `tFindAkuze` (both copies) adds `miss` (the missing suit) to a three-of-a-kind akuža; the bubble and the declarations sheet say "tri asa (fale Kupe)" / "three aces (no Cups)" (`akuzaLabel`), and the sheet shows the three cards. Off, the object has no `miss`, so online views don't carry it either.
 - Bots and the hint use it: `determinize` (both copies) puts the three named cards in the declarer's hand, like four of a kind and napolitana.
 - Online: `worker.js` allows the `nameMiss` flag and `runner.js` passes it to `tNew`; the app sends `S.tNameMiss` when creating a table.
+
+## v133 — Ulti: anticlockwise play, face-down discards
+- **Direction**: Ulti is played anticlockwise (deal, bidding, play; the first bidder sits on the dealer's right). The engine's `next(s)` is unchanged; `_src/ulti-ui.js` now draws seat +1 on the **right** and seat +2 on the left (`POS`, `TPOS`), so turns run me → right → left. Rules text in both languages says so.
+- **Discards**: the views carry `talonN` (cards in the talon while nobody holds it; everyone gets it). During bidding the trick area shows that many card backs (`#ulTalon`, `.ultalon`); the player who discarded them (`v.talon` is filled for them only) can tap the pile to turn them face up and back (`peek`, reset on every deal, take and bid). The declarer also finds "Your discards" in `declSheet()` during play. Everyone still sees the talon in the hand result.
+- Online needs the server redeployed for `talonN`; until then online tables show no pile (as before).
