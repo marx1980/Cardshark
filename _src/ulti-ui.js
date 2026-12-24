@@ -2,7 +2,7 @@
 const UltiUI = (() => {
   const U = Ulti;
   let api, root = null, cur = null, mode = null, st = null, askRes = null, chain = Promise.resolve(), tok = 0, levels = [], offNames = [], ctx = null,
-    myReq = null, idleTimer = 0, nextRes = null, lastEnd = null, selD = new Set(), selK = new Set(), selB = {}, shownTrick = null;
+    myReq = null, idleTimer = 0, nextRes = null, lastEnd = null, selD = new Set(), selK = new Set(), selB = {}, shownTrick = null, peek = false;
   class Abort extends Error {}
   const TX = {
     hr: { name: 'Ulti', you: 'Ti', pass: 'Pas', take: 'Uzmi talon', bid: 'Licitiraj', deal: (n, m) => `Igra ${n}/${m}`, yourTurn: 'Tvoj potez', bidding: n => `${n} licitira…`, playing: n => `${n} igra…`, waitingFor: n => `${n} odlučuje…`,
@@ -11,14 +11,14 @@ const UltiUI = (() => {
       comp: { P: 'Parti', F: '40-100', T: '20-100', U: 'Ulti', A: '4 asa', D: 'Durchmars', B: 'Betli' }, red: 'Piros ♥', openL: 'Terített', ntD: 'Durchmars bez aduta', ntB: 'Betli', kontraL: ['Kontra', 'Rekontra', 'Subkontra', 'Hirskontra', 'Mordkontra', 'Mordrekontra'], kontra: 'Kontra',
       sil: { U: 'Ulti', D: 'Durchmars', A: '4 asa', H: '100' }, err: { bad: 'Ne ide', follow: 'Ne smiješ ovu kartu', bid: 'Ta licitacija nije moguća', turn: 'Nisi na redu', discard: 'Odaberi 2 karte', take: 'Prvo uzmi talon' },
       f: { deals: 'Dijeljenja', kontra: 'Kontra', red: 'Piros (♥) duplo', aces: 'Licitacija 4 asa', silent: 'Tihi bonusi', open: 'Otvoreni betli i durchmars', overtake: 'Obvezno nadbiti', hold7: 'Zadrži adutsku 7 za ulti' },
-      v: { on: 'Da', off: 'Ne', one: 'Kontra + rekontra', full: 'Do kraja' }, declT: 'Zvanja', noDecl: 'Nema zvanja' },
+      v: { on: 'Da', off: 'Ne', one: 'Kontra + rekontra', full: 'Do kraja' }, declT: 'Zvanja', noDecl: 'Nema zvanja', myDis: 'Tvoje odbačene karte' },
     en: { name: 'Ulti', you: 'You', pass: 'Pass', take: 'Take talon', bid: 'Bid', deal: (n, m) => `Deal ${n}/${m}`, yourTurn: 'Your turn', bidding: n => `${n} is bidding…`, playing: n => `${n} is playing…`, waitingFor: n => `${n} is deciding…`,
       pickDis: 'Pick 2 cards to discard and a bid', takeQ: 'Take the talon or pass?', declareT: 'Choose trumps', kontraQ: 'Double?', next: 'Next', won: 'You won!', lost: 'You lost', again: 'New game', home: 'Home',
       made: 'Made', down: 'Down', total: 'Total', declarer: 'Declarer', tricks: 'Tricks', points: 'Points', def: 'Defence', silent: 'Silent bonus', talonL: 'Talon', noTrump: 'No trumps', value: 'Value', open: 'Open',
       comp: { P: 'Parti', F: '40-100', T: '20-100', U: 'Ulti', A: 'Four aces', D: 'Durchmars', B: 'Betli' }, red: 'Piros ♥', openL: 'Open', ntD: 'Durchmars (no trumps)', ntB: 'Betli', kontraL: ['Kontra', 'Rekontra', 'Subkontra', 'Hirskontra', 'Mordkontra', 'Mordrekontra'], kontra: 'Double',
       sil: { U: 'Ulti', D: 'Durchmars', A: 'Four aces', H: '100' }, err: { bad: 'Not allowed', follow: 'You can’t play that card', bid: 'That bid is not possible', turn: 'Not your turn', discard: 'Pick 2 cards', take: 'Take the talon first' },
       f: { deals: 'Deals', kontra: 'Kontra', red: 'Piros (♥) counts double', aces: 'Four-aces bid', silent: 'Silent bonuses', open: 'Open betli & durchmars', overtake: 'Must beat the trick', hold7: 'Hold the trump 7 for ulti' },
-      v: { on: 'On', off: 'Off', one: 'Kontra + rekontra', full: 'Up to the end' }, declT: 'Declarations', noDecl: 'No declarations' }
+      v: { on: 'On', off: 'Off', one: 'Kontra + rekontra', full: 'Up to the end' }, declT: 'Declarations', noDecl: 'No declarations', myDis: 'Your discards' }
   };
   const tx = () => TX[api.S.lang === 'hr' ? 'hr' : 'en'];
   const PFX = 'ul_';
@@ -47,7 +47,7 @@ const UltiUI = (() => {
   const bidTag = id => { const b = bidOf(id); return b ? `${bidName(b)} <small>${b.value}</small>` : ''; };
   function init(a) { api = a; }
   const nameOf = i => i === 0 ? tx().you : mode === 'net' ? api.botName((ctx.names || {})[i] || '') : api.botName(offNames[i] || '');
-  const POS = { 1: 'left', 2: 'right' }, TPOS = ['b', 'l', 'r'];
+  const POS = { 1: 'right', 2: 'left' }, TPOS = ['b', 'r', 'l'];   // play goes anticlockwise: me, the player on my right, then the one on my left
 
   function show() {
     root = document.querySelector('#ulti');
@@ -64,6 +64,7 @@ const UltiUI = (() => {
       <div class="tbstatus" id="ulStatus"></div><div class="brbox" id="ulBox"></div><div class="brhand" id="ulHand"></div>`;
     landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#ulHome').onclick = leave; $('#ulRules').onclick = () => api.showRules('i'); $('#ulLast').onclick = lastTrickSheet; $('#ulSet').onclick = () => api.showOpts('i');
+    $('#ulTrick').onclick = e => { if (e.target.closest('#ulTalon.mine')) { peek = !peek; render(); } };
     $('#ulCtr').onclick = () => { if (cur && (cur.phase === 'play' || cur.phase === 'done')) declSheet(); };
     $('#ulHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) handTap(el.dataset.id); };
     $('#ulBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
@@ -141,7 +142,10 @@ const UltiUI = (() => {
       seats.append(o);
     }
     const tr = $('#ulTrick'), trick = shownTrick || v.trick;
-    if (v.talon && v.talon.length && v.phase === 'bid' && !trick.length) tr.innerHTML = v.talon.map((c, i) => `<div class="brt ${i ? 'r' : 'l'}"><div class="tbc">${face(c)}</div></div>`).join('');
+    if (v.talonN && v.phase === 'bid' && !trick.length) {   // the discards lie face down; only the player who put them there may tap to look again
+      const mine = v.talon && v.talon.length === v.talonN, up = mine && peek;
+      tr.innerHTML = `<div class="ultalon${mine ? ' mine' : ''}" id="ulTalon">${Array.from({ length: v.talonN }, (_, i) => `<div class="tbc">${up ? face(v.talon[i]) : Cards.back('h')}</div>`).join('')}</div>`;
+    }
     else tr.innerHTML = trick.map(x => `<div class="brt ${TPOS[x.seat]}"><div class="tbc" data-id="${x.card.id}">${face(x.card)}</div></div>`).join('');
     const au = $('#ulAuc');
     if (v.phase === 'bid') {
@@ -207,7 +211,8 @@ const UltiUI = (() => {
     for (const m of (cur && cur.decl) || []) (per[m.seat] = per[m.seat] || []).push(m);
     const group = m => `<span style="display:flex;align-items:center;gap:8px"><span class="zcards">${['K', 'O'].map(r => `<span class="svgc">${face(byId(m.suit + r))}</span>`).join('')}</span><span class="zv">${m.pts}</span></span>`;
     const rows = Object.keys(per).map(s => `<div class="zseat"><div class="zname">${esc(nameOf(+s))}</div><div class="zgroups">${per[s].map(group).join('')}</div></div>`).join('');
-    api.openSheet(`<h3>${t.declT}</h3><div class="zlist">${rows || `<p class="muted">${t.noDecl}</p>`}</div><div class="btns"><button class="pri" id="lx">${api.L().close}</button></div>`,
+    const dis = cur && cur.talon && cur.talon.length && cur.phase !== 'done' ? `<p class="muted">${t.myDis}</p><div class="lasttr">${cur.talon.map(c => `<div class="tbc">${face(c)}</div>`).join('')}</div>` : '';
+    api.openSheet(`<h3>${t.declT}</h3><div class="zlist">${rows || `<p class="muted">${t.noDecl}</p>`}</div>${dis}<div class="btns"><button class="pri" id="lx">${api.L().close}</button></div>`,
       v => { v.querySelector('#lx').onclick = api.closeSheet; v.onclick = e => { if (e.target === v) api.closeSheet(); }; });
   }
 
@@ -215,9 +220,10 @@ const UltiUI = (() => {
   const enqueue = fn => { const t = tok; chain = chain.then(() => t === tok ? fn() : null).catch(e => { if (!(e instanceof Abort)) console.error(e); }); return chain; };
   async function handle(ev, v) {
     if (!root || root.hidden) return;
-    if (ev.k === 'deal') { shownTrick = null; myReq = null; selD = new Set(); selK = new Set(); selB = {}; cur = v; render(); return; }
+    if (ev.k === 'deal') { peek = false; shownTrick = null; myReq = null; selD = new Set(); selK = new Set(); selB = {}; cur = v; render(); return; }
     if (ev.k === 'turn') { cur = v; render(); return; }
     if (ev.k === 'act') {
+      if (ev.act === 'take' || ev.act === 'bid') peek = false;
       cur = v; render();
       const t = tx();
       if (ev.act === 'bid') bubble(ev.seat, bidTag(ev.id), 1500);

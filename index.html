@@ -792,6 +792,7 @@ button.upile{cursor:pointer}
 .brseat.isdummy .tbnm{color:#d9e7a8}.brseat small{color:var(--muted);text-align:center}
 .brtrick{position:absolute;left:50%;top:48%;width:min(44vw,176px);height:min(46vw,190px);transform:translate(-50%,-50%);z-index:3;pointer-events:none;--tw:clamp(40px,12vw,54px)}
 .brt{position:absolute;width:var(--tw);height:calc(var(--tw) * var(--rr))}.brt .tbc{width:100%;height:100%}
+.ultalon{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex}.ultalon .tbc{position:relative;width:var(--tw);height:calc(var(--tw) * var(--rr))}.ultalon .tbc+.tbc{margin-left:calc(var(--tw) * -0.45)}.ultalon.mine{cursor:pointer;pointer-events:auto}
 .brt.b{left:50%;bottom:0;transform:translateX(-50%)}.brt.t{left:50%;top:0;transform:translateX(-50%)}.brt.l{left:0;top:50%;transform:translateY(-50%)}.brt.r{right:0;top:50%;transform:translateY(-50%)}
 .brauc{flex:none;display:flex;justify-content:center;padding:4px 8px}.brauc[hidden]{display:none}
 .brgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 0;width:min(92vw,360px);background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 6px;font-size:15px;text-align:center;max-height:34vh;overflow-y:auto}
@@ -8479,8 +8480,9 @@ if (typeof module !== 'undefined') module.exports = PrefUI;
 // 32-card Hungarian pack (Piros hearts, Tök bells, Zöld leaves, Makk acorns; 7 8 9 X Alsó Felső Király Ász), 10 cards each and a 2-card talon.
 // Rank with a trump suit (every suit): A X K O U 9 8 7. Without trumps (betli, colourless durchmars): A K O U X 9 8 7.
 // Card points: aces and tens 10 each, last trick 10; a king + over (felső) pair "marriage" announced with the first card is worth 20, or 40 in trumps.
-// Bidding: the player after the dealer takes the talon, discards two cards and bids. The next player may pass or take the talon (the
-// discards), put two cards back and bid higher. Two passes in a row end it. Bids are made of components that are won or lost on their own:
+// Seats run anticlockwise: next(s) is the player on s's right (the app draws seat +1 on the right). Deal, bidding and play go that way.
+// Bidding: the player after the dealer (on the dealer's right) takes the talon, discards two cards face down and bids. The next player may pass or take the talon (the
+// discards, unseen by the others), put two cards back and bid higher. Two passes in a row end it. Bids are made of components that are won or lost on their own:
 //   P Parti (more points than the defenders) 1, F 40-100 4, T 20-100 8, U Ulti (last trick with the trump seven) 4, A Four aces 4,
 //   D Durchmars (all ten tricks) 6, B Betli (no trick, no trumps) 5; open (terített) durchmars 12, open betli (rebetli) 10;
 //   a trump contract in hearts (Piros) counts double. Ulti and four aces alone carry a Parti (+1). A failed Ulti costs double.
@@ -8984,6 +8986,7 @@ const Ulti = (() => {
       kon: st.kon ? { lv: st.kon.lv, round: st.kon.round || 0, cap: st.kon.cap || 0, el: st.phase === 'kontra' && st.turn === me ? konEligible(st) : [] } : null,
       hand: st.hands && st.hands[me] ? st.hands[me].slice() : [], counts: st.hands ? perm(st.hands.map(h => h.length), me) : [0, 0, 0],
       talon: st.talon && st.took === null && st.hands && st.high && st.high.seat === me ? st.talon.slice() : [],
+      talonN: st.talon && st.took === null && st.hands ? st.talon.length : 0,
       trick: (st.trick || []).map(x => ({ seat: rel(x.seat, me), card: x.card })), trickNo: st.trickNo, won: perm(st.won, me), scores: perm(st.scores, me), leader: rel(st.leader, me),
       decl: (st.decl || []).map(m => ({ ...m, seat: rel(m.seat, me) })),
       open: b && b.open && st.trickNo >= 1 && d !== me && st.hands[d] ? st.hands[d].slice() : [],
@@ -9044,7 +9047,7 @@ if (typeof module !== 'undefined') module.exports = Ulti;
 const UltiUI = (() => {
   const U = Ulti;
   let api, root = null, cur = null, mode = null, st = null, askRes = null, chain = Promise.resolve(), tok = 0, levels = [], offNames = [], ctx = null,
-    myReq = null, idleTimer = 0, nextRes = null, lastEnd = null, selD = new Set(), selK = new Set(), selB = {}, shownTrick = null;
+    myReq = null, idleTimer = 0, nextRes = null, lastEnd = null, selD = new Set(), selK = new Set(), selB = {}, shownTrick = null, peek = false;
   class Abort extends Error {}
   const TX = {
     hr: { name: 'Ulti', you: 'Ti', pass: 'Pas', take: 'Uzmi talon', bid: 'Licitiraj', deal: (n, m) => `Igra ${n}/${m}`, yourTurn: 'Tvoj potez', bidding: n => `${n} licitira…`, playing: n => `${n} igra…`, waitingFor: n => `${n} odlučuje…`,
@@ -9053,14 +9056,14 @@ const UltiUI = (() => {
       comp: { P: 'Parti', F: '40-100', T: '20-100', U: 'Ulti', A: '4 asa', D: 'Durchmars', B: 'Betli' }, red: 'Piros ♥', openL: 'Terített', ntD: 'Durchmars bez aduta', ntB: 'Betli', kontraL: ['Kontra', 'Rekontra', 'Subkontra', 'Hirskontra', 'Mordkontra', 'Mordrekontra'], kontra: 'Kontra',
       sil: { U: 'Ulti', D: 'Durchmars', A: '4 asa', H: '100' }, err: { bad: 'Ne ide', follow: 'Ne smiješ ovu kartu', bid: 'Ta licitacija nije moguća', turn: 'Nisi na redu', discard: 'Odaberi 2 karte', take: 'Prvo uzmi talon' },
       f: { deals: 'Dijeljenja', kontra: 'Kontra', red: 'Piros (♥) duplo', aces: 'Licitacija 4 asa', silent: 'Tihi bonusi', open: 'Otvoreni betli i durchmars', overtake: 'Obvezno nadbiti', hold7: 'Zadrži adutsku 7 za ulti' },
-      v: { on: 'Da', off: 'Ne', one: 'Kontra + rekontra', full: 'Do kraja' }, declT: 'Zvanja', noDecl: 'Nema zvanja' },
+      v: { on: 'Da', off: 'Ne', one: 'Kontra + rekontra', full: 'Do kraja' }, declT: 'Zvanja', noDecl: 'Nema zvanja', myDis: 'Tvoje odbačene karte' },
     en: { name: 'Ulti', you: 'You', pass: 'Pass', take: 'Take talon', bid: 'Bid', deal: (n, m) => `Deal ${n}/${m}`, yourTurn: 'Your turn', bidding: n => `${n} is bidding…`, playing: n => `${n} is playing…`, waitingFor: n => `${n} is deciding…`,
       pickDis: 'Pick 2 cards to discard and a bid', takeQ: 'Take the talon or pass?', declareT: 'Choose trumps', kontraQ: 'Double?', next: 'Next', won: 'You won!', lost: 'You lost', again: 'New game', home: 'Home',
       made: 'Made', down: 'Down', total: 'Total', declarer: 'Declarer', tricks: 'Tricks', points: 'Points', def: 'Defence', silent: 'Silent bonus', talonL: 'Talon', noTrump: 'No trumps', value: 'Value', open: 'Open',
       comp: { P: 'Parti', F: '40-100', T: '20-100', U: 'Ulti', A: 'Four aces', D: 'Durchmars', B: 'Betli' }, red: 'Piros ♥', openL: 'Open', ntD: 'Durchmars (no trumps)', ntB: 'Betli', kontraL: ['Kontra', 'Rekontra', 'Subkontra', 'Hirskontra', 'Mordkontra', 'Mordrekontra'], kontra: 'Double',
       sil: { U: 'Ulti', D: 'Durchmars', A: 'Four aces', H: '100' }, err: { bad: 'Not allowed', follow: 'You can’t play that card', bid: 'That bid is not possible', turn: 'Not your turn', discard: 'Pick 2 cards', take: 'Take the talon first' },
       f: { deals: 'Deals', kontra: 'Kontra', red: 'Piros (♥) counts double', aces: 'Four-aces bid', silent: 'Silent bonuses', open: 'Open betli & durchmars', overtake: 'Must beat the trick', hold7: 'Hold the trump 7 for ulti' },
-      v: { on: 'On', off: 'Off', one: 'Kontra + rekontra', full: 'Up to the end' }, declT: 'Declarations', noDecl: 'No declarations' }
+      v: { on: 'On', off: 'Off', one: 'Kontra + rekontra', full: 'Up to the end' }, declT: 'Declarations', noDecl: 'No declarations', myDis: 'Your discards' }
   };
   const tx = () => TX[api.S.lang === 'hr' ? 'hr' : 'en'];
   const PFX = 'ul_';
@@ -9089,7 +9092,7 @@ const UltiUI = (() => {
   const bidTag = id => { const b = bidOf(id); return b ? `${bidName(b)} <small>${b.value}</small>` : ''; };
   function init(a) { api = a; }
   const nameOf = i => i === 0 ? tx().you : mode === 'net' ? api.botName((ctx.names || {})[i] || '') : api.botName(offNames[i] || '');
-  const POS = { 1: 'left', 2: 'right' }, TPOS = ['b', 'l', 'r'];
+  const POS = { 1: 'right', 2: 'left' }, TPOS = ['b', 'r', 'l'];   // play goes anticlockwise: me, the player on my right, then the one on my left
 
   function show() {
     root = document.querySelector('#ulti');
@@ -9106,6 +9109,7 @@ const UltiUI = (() => {
       <div class="tbstatus" id="ulStatus"></div><div class="brbox" id="ulBox"></div><div class="brhand" id="ulHand"></div>`;
     landSplit(root, '.tbstatus,.brbox,.brhand');
     $('#ulHome').onclick = leave; $('#ulRules').onclick = () => api.showRules('i'); $('#ulLast').onclick = lastTrickSheet; $('#ulSet').onclick = () => api.showOpts('i');
+    $('#ulTrick').onclick = e => { if (e.target.closest('#ulTalon.mine')) { peek = !peek; render(); } };
     $('#ulCtr').onclick = () => { if (cur && (cur.phase === 'play' || cur.phase === 'done')) declSheet(); };
     $('#ulHand').onclick = e => { const el = e.target.closest('.tbc'); if (el) handTap(el.dataset.id); };
     $('#ulBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
@@ -9183,7 +9187,10 @@ const UltiUI = (() => {
       seats.append(o);
     }
     const tr = $('#ulTrick'), trick = shownTrick || v.trick;
-    if (v.talon && v.talon.length && v.phase === 'bid' && !trick.length) tr.innerHTML = v.talon.map((c, i) => `<div class="brt ${i ? 'r' : 'l'}"><div class="tbc">${face(c)}</div></div>`).join('');
+    if (v.talonN && v.phase === 'bid' && !trick.length) {   // the discards lie face down; only the player who put them there may tap to look again
+      const mine = v.talon && v.talon.length === v.talonN, up = mine && peek;
+      tr.innerHTML = `<div class="ultalon${mine ? ' mine' : ''}" id="ulTalon">${Array.from({ length: v.talonN }, (_, i) => `<div class="tbc">${up ? face(v.talon[i]) : Cards.back('h')}</div>`).join('')}</div>`;
+    }
     else tr.innerHTML = trick.map(x => `<div class="brt ${TPOS[x.seat]}"><div class="tbc" data-id="${x.card.id}">${face(x.card)}</div></div>`).join('');
     const au = $('#ulAuc');
     if (v.phase === 'bid') {
@@ -9249,7 +9256,8 @@ const UltiUI = (() => {
     for (const m of (cur && cur.decl) || []) (per[m.seat] = per[m.seat] || []).push(m);
     const group = m => `<span style="display:flex;align-items:center;gap:8px"><span class="zcards">${['K', 'O'].map(r => `<span class="svgc">${face(byId(m.suit + r))}</span>`).join('')}</span><span class="zv">${m.pts}</span></span>`;
     const rows = Object.keys(per).map(s => `<div class="zseat"><div class="zname">${esc(nameOf(+s))}</div><div class="zgroups">${per[s].map(group).join('')}</div></div>`).join('');
-    api.openSheet(`<h3>${t.declT}</h3><div class="zlist">${rows || `<p class="muted">${t.noDecl}</p>`}</div><div class="btns"><button class="pri" id="lx">${api.L().close}</button></div>`,
+    const dis = cur && cur.talon && cur.talon.length && cur.phase !== 'done' ? `<p class="muted">${t.myDis}</p><div class="lasttr">${cur.talon.map(c => `<div class="tbc">${face(c)}</div>`).join('')}</div>` : '';
+    api.openSheet(`<h3>${t.declT}</h3><div class="zlist">${rows || `<p class="muted">${t.noDecl}</p>`}</div>${dis}<div class="btns"><button class="pri" id="lx">${api.L().close}</button></div>`,
       v => { v.querySelector('#lx').onclick = api.closeSheet; v.onclick = e => { if (e.target === v) api.closeSheet(); }; });
   }
 
@@ -9257,9 +9265,10 @@ const UltiUI = (() => {
   const enqueue = fn => { const t = tok; chain = chain.then(() => t === tok ? fn() : null).catch(e => { if (!(e instanceof Abort)) console.error(e); }); return chain; };
   async function handle(ev, v) {
     if (!root || root.hidden) return;
-    if (ev.k === 'deal') { shownTrick = null; myReq = null; selD = new Set(); selK = new Set(); selB = {}; cur = v; render(); return; }
+    if (ev.k === 'deal') { peek = false; shownTrick = null; myReq = null; selD = new Set(); selK = new Set(); selB = {}; cur = v; render(); return; }
     if (ev.k === 'turn') { cur = v; render(); return; }
     if (ev.k === 'act') {
+      if (ev.act === 'take' || ev.act === 'bid') peek = false;
       cur = v; render();
       const t = tx();
       if (ev.act === 'bid') bubble(ev.seat, bidTag(ev.id), 1500);
@@ -9603,7 +9612,7 @@ const RULES = {
 <h4>Kraj</h4><ul><li>Kad na špilu ostanu 2 karte, a igrač baci bez kucanja, ruka se poništava.</li><li>Igra se do 100 (ili 50) bodova. Pobjednik dobiva bonus za igru jednak cilju, a svaki igrač bonus za svaku dobivenu ruku (25; 10 u kratkoj igri).</li></ul>`,
     i: `<h3>Ulti</h3>
 <h4>Karte i djeljenje</h4><ul><li>Mađarski špil od 32 karte (Piros/herc, Tök/bundeva, Zöld/zeleni, Makk/žir; 7 8 9 X Alsó Felső Király Ász), 3 igrača. Svatko dobiva 10 karata, a 2 idu u talon. Igra se više dijeljenja, djelitelj se mijenja.</li><li>Jačina u igri s adutom: A, X, K, Felső (O), Alsó (U), 9, 8, 7. Bez aduta (betli, durchmars bez aduta): A K O U X 9 8 7.</li></ul>
-<h4>Licitacija</h4><ul><li>Igrač lijevo od djelitelja uzima talon, odbacuje 2 karte i licitira (najmanje Parti). Sljedeći igrač može reći pas ili uzeti talon (odbačene karte), odbaciti 2 i licitirati više. Dva pasa zaredom završavaju licitaciju.</li><li>Ponuda se sastoji od dijelova: Parti 1, 40-100 4, 20-100 8, Ulti 4, 4 asa 4, Durchmars 6 (otvoreni 12), Betli 5 (otvoreni 10). Piros (adut herc) udvostručuje vrijednost. Ulti i 4 asa sami nose i Parti (+1). Ponuda mora biti viša (veća vrijednost, pri jednakoj manje dijelova).</li><li>Igrač nakon licitacije bira adut (osim kod Pirosa i bez aduta).</li></ul>
+<h4>Licitacija</h4><ul><li>Dijeli se, licitira i igra suprotno od kazaljke na satu (udesno).</li><li>Igrač desno od djelitelja uzima talon, odbacuje 2 karte licem prema dolje i licitira (najmanje Parti). Sljedeći igrač može reći pas ili uzeti talon (odbačene karte, koje ostali ne vide), odbaciti 2 i licitirati više. Tko je odbacio karte, može dodirnuti talon da ih opet pogleda. Dva pasa zaredom završavaju licitaciju.</li><li>Ponuda se sastoji od dijelova: Parti 1, 40-100 4, 20-100 8, Ulti 4, 4 asa 4, Durchmars 6 (otvoreni 12), Betli 5 (otvoreni 10). Piros (adut herc) udvostručuje vrijednost. Ulti i 4 asa sami nose i Parti (+1). Ponuda mora biti viša (veća vrijednost, pri jednakoj manje dijelova).</li><li>Igrač nakon licitacije bira adut (osim kod Pirosa i bez aduta).</li></ul>
 <h4>Kontra</h4><ul><li>Obrana može udvostručiti (kontra) pojedini dio ponude, a igrač rekontrirati (×4). Opcija: samo kontra + rekontra ili do kraja.</li></ul>
 <h4>Igra</h4><ul><li>Igrač izlazi prvi. Obavezno je slijediti boju, a ako se ne može, igrati adut. Opcija: obavezno je nadbiti kartu ako se može. Ako ponuda sadrži Ulti, igrač ne smije prerano baciti adutsku 7 (opcija).</li><li>Brak (K + Felső iste boje) najavljuje se prvom kartom: 40 u adutu, 20 u ostalim bojama (samo u igri s adutom).</li><li>Otvoreni betli i durchmars: karte igrača vide se nakon prvog štiha.</li></ul>
 <h4>Bodovi</h4><ul><li>Asevi i desetke po 10, zadnji štih 10, plus brakovi. Talon se broji obrani.</li><li>Parti: igrač ima više bodova od obrane. 40-100 / 20-100: najavljen brak i barem 100 bodova. Ulti: zadnji štih adutskom 7 (promašeni ulti se plaća dvostruko). 4 asa: igrač uzima sve štihove s asom. Durchmars: svi štihovi. Betli: nijedan štih.</li><li>Svaki dio se plaća (ili gubi) od svakog protivnika; razlike su zbroj nula.</li><li>Tihi bonusi (opcija): neanonsirani ulti, 100, 4 asa i durchmars donose dodatne bodove, a obrana može postići tihi ulti i 100.</li></ul>
@@ -9702,7 +9711,7 @@ const RULES = {
 <h4>End</h4><ul><li>When the stock is down to 2 cards and a player discards without knocking, the hand is void.</li><li>First to 100 (or 50) wins. The winner gets a game bonus equal to the target, and each player a bonus for every hand won (25; 10 in the short game).</li></ul>`,
     i: `<h3>Ulti</h3>
 <h4>Cards and deal</h4><ul><li>Hungarian pack of 32 cards (Piros/hearts, Tök/bells, Zöld/leaves, Makk/acorns; 7 8 9 X Alsó Felső King Ace), 3 players. Each gets 10 cards and 2 form the talon. A match is several deals; the dealer rotates.</li><li>Rank with a trump suit: A, X, K, Felső (O), Alsó (U), 9, 8, 7. Without trumps (betli, colourless durchmars): A K O U X 9 8 7.</li></ul>
-<h4>Bidding</h4><ul><li>The player left of the dealer takes the talon, discards 2 cards and bids (at least Parti). The next player may pass or take the talon (the discards), discard 2 and bid higher. Two passes in a row end the auction.</li><li>A bid is made of components: Parti 1, 40-100 4, 20-100 8, Ulti 4, Four aces 4, Durchmars 6 (open 12), Betli 5 (open 10). Piros (hearts as trumps) doubles the value. Ulti and four aces alone carry a Parti (+1). A bid must be higher (greater value; with equal value fewer components).</li><li>After the auction the declarer chooses trumps (except Piros and no-trump contracts).</li></ul>
+<h4>Bidding</h4><ul><li>Deal, bidding and play go anticlockwise (to the right).</li><li>The player right of the dealer takes the talon, discards 2 cards face down and bids (at least Parti). The next player may pass or take the talon (the discards, unseen by the others), discard 2 and bid higher. Whoever discarded can tap the talon to look at them again. Two passes in a row end the auction.</li><li>A bid is made of components: Parti 1, 40-100 4, 20-100 8, Ulti 4, Four aces 4, Durchmars 6 (open 12), Betli 5 (open 10). Piros (hearts as trumps) doubles the value. Ulti and four aces alone carry a Parti (+1). A bid must be higher (greater value; with equal value fewer components).</li><li>After the auction the declarer chooses trumps (except Piros and no-trump contracts).</li></ul>
 <h4>Kontra</h4><ul><li>The defenders may double (kontra) each component of the bid and the declarer may redouble (×4). Option: only kontra + rekontra, or all the way.</li></ul>
 <h4>Play</h4><ul><li>The declarer leads. You must follow suit, otherwise trump. Option: you must also beat the trick if you can. If the bid includes Ulti the declarer may not play the trump 7 before the last trick (option).</li><li>A marriage (K + Felső of one suit) is announced with the first card played: 40 in trumps, 20 in other suits (trump contracts only).</li><li>Open betli and durchmars: the declarer’s cards are shown to the defenders after the first trick.</li></ul>
 <h4>Scoring</h4><ul><li>Aces and tens 10 each, last trick 10, plus marriages. The talon counts for the defenders.</li><li>Parti: the declarer has more points than the defence. 40-100 / 20-100: the marriage declared and at least 100 points. Ulti: win the last trick with the trump 7 (a failed Ulti costs double). Four aces: take every trick with an ace. Durchmars: all tricks. Betli: no tricks.</li><li>Each component is paid (or lost) to each opponent; scores always sum to zero.</li><li>Silent bonuses (option): an unannounced ulti, 100, four aces or durchmars score extra, and the defenders can score a silent ulti or 100.</li></ul>
@@ -10640,7 +10649,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v132</p>
+    <p class="muted credit">v133</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
