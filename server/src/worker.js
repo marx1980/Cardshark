@@ -7,6 +7,7 @@ const { Runner } = runnerMod;
 import prefMod from './pref.js';
 import ultiMod from './ulti.js';
 import snapsMod from './snaps.js';
+import pileMod from './pile.js';
 
 const LEVELS = ['novice', 'average', 'pro', 'cardshark'];
 // strength of each level per game (Elo, from 1,000-match simulations); new players start at Average
@@ -22,6 +23,8 @@ const TIER = {
   f: { novice: 1000, average: 1100, pro: 1200, cardshark: 1280 },
   i: { novice: 1000, average: 1100, pro: 1200, cardshark: 1280 },
   n: { novice: 1000, average: 1200, pro: 1400, cardshark: 1460 },
+  w: { novice: 1000, average: 1000, pro: 1000, cardshark: 1000 },   // War is all luck: not rated
+  j: { novice: 1000, average: 1150, pro: 1300, cardshark: 1420 },
 };
 const PAUSE_ASK_MS = 30000;    // how long the others have to answer a request to pause
 let TURN_MS = 30000;          // time to play before the bot takes the turn (env TURN_MS overrides, for testing)
@@ -82,6 +85,7 @@ function cleanOptsGame(game, o) {
   if (game === 'f') return { ...prefMod.cleanOpts(o), activeSeats: [0, 1, 2] };
   if (game === 'i') return { ...ultiMod.cleanOpts(o), activeSeats: [0, 1, 2] };
   if (game === 'n') return { ...snapsMod.cleanOpts(o), activeSeats: [0, 1] };
+  if (game === 'w' || game === 'j') { const c = pileMod.cleanOpts(game, o); return { ...c, activeSeats: Array.from({ length: c.players }, (_, s) => s) }; }
   if (game === 'c') return { players: 4, activeSeats: [0, 1, 2, 3] };
   if (game === 'a') {
     const players = [2, 3, 4].includes(Math.floor(+o.players)) ? Math.floor(+o.players) : 2;
@@ -116,7 +120,7 @@ export default {
     if (p === '/api/tables' && req.method === 'GET') return lobby.fetch('https://do/list');
     if (p === '/api/tables' && req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
-      if (!['b', 't', 'h', 'p', 'r', 'l', 'a', 'c', 'f', 'i', 'n'].includes(b.game)) return json({ error: 'game' }, 400);
+      if (!['b', 't', 'h', 'p', 'r', 'l', 'a', 'c', 'f', 'i', 'n', 'w', 'j'].includes(b.game)) return json({ error: 'game' }, 400);
       const pid = String(b.pid || ''); if (!/^[a-f0-9]{8,64}$/.test(pid)) return json({ error: 'pid' }, 400);
       const id = rid();
       const t = env.TABLE.get(env.TABLE.idFromName(id));
@@ -151,7 +155,7 @@ export class Lobby {
 // ------------------------------------------------------------------ Registry (player records)
 export class Registry {
   constructor(state) { this.state = state; }
-  blank(name) { return { name, r: { ...Object.fromEntries(Object.entries(TIER).map(([g, t]) => [g, t.average])) }, w: { b: 0, t: 0, h: 0, p: 0, r: 0, l: 0, a: 0, c: 0, f: 0, i: 0, n: 0 }, l: { b: 0, t: 0, h: 0, p: 0, r: 0, l: 0, a: 0, c: 0, f: 0, i: 0, n: 0 } }; }
+  blank(name) { return { name, r: { ...Object.fromEntries(Object.entries(TIER).map(([g, t]) => [g, t.average])) }, w: { b: 0, t: 0, h: 0, p: 0, r: 0, l: 0, a: 0, c: 0, f: 0, i: 0, n: 0, w: 0, j: 0 }, l: { b: 0, t: 0, h: 0, p: 0, r: 0, l: 0, a: 0, c: 0, f: 0, i: 0, n: 0, w: 0, j: 0 } }; }
   normalize(record, name = 'Player') {
     const base = this.blank(record && record.name || name);
     if (!record) return base;
@@ -221,7 +225,7 @@ export class Table {
   async load() { if (!this.info) this.info = (await this.state.storage.get('info')) || null; }
   async save() { await this.state.storage.put('info', this.info); }
   publicInfo() { const i = this.info; return { id: i.id, game: i.game, opts: i.opts, activeSeats: i.opts.activeSeats || [0, 1, 2, 3], hostName: i.hostName, status: i.status, seats: i.seats.map(s => s ? { name: s.name, bot: !!s.bot, level: s.level || null, host: !!s.pid && s.pid === i.host } : null) }; }
-  seatMod() { return ['p', 'r', 'l', 'a', 'f', 'i', 'n'].includes(this.info.game) ? this.info.seats.length : 4; }
+  seatMod() { return ['p', 'r', 'l', 'a', 'f', 'i', 'n', 'w', 'j'].includes(this.info.game) ? this.info.seats.length : 4; }
   async announce() {
     await this.save();
     const info = this.publicInfo();
@@ -294,6 +298,7 @@ export class Table {
     if (m.a === 'move' && this.gate) return;   // paused: nobody moves until it is resumed
     if (m.a === 'move') { if (this.away.delete(seat)) this.pushBots(); const a = this.asks.get(seat); if (a) { clearTimeout(a.timer); this.asks.delete(seat); a.resolve(m); } return; }
     if (m.a === 'back') { this.away.delete(seat); this.pushBots(); return; }
+    if (m.a === 'act') { if (this.away.delete(seat)) this.pushBots(); if (this.runner && !this.gate) this.runner.onAct(seat, m); return; }
     if (m.a === 'next' && this.nextVotes) { this.nextVotes.add(seat); this.checkNext(); return; }
     if (m.a === 'again' && i.status === 'over') { (this.againVotes = this.againVotes || new Set()).add(seat); await this.checkAgain(); return; }
   }
@@ -397,7 +402,7 @@ export class Table {
   // bot level: the level closest to the average rating of the humans it plays against
   levelFor(seat) {
     const g = this.info.game, hum = this.humanSeats();
-    const individual = ['p', 'r', 'l', 'f', 'i', 'n'].includes(g) || (g === 'a' && this.info.opts.players !== 4) || (g === 'b' && (this.info.opts.solo || this.info.opts.players === 3)) || ((g === 'b' || g === 't') && this.info.opts.players === 2);
+    const individual = ['p', 'r', 'l', 'f', 'i', 'n', 'w', 'j'].includes(g) || (g === 'a' && this.info.opts.players !== 4) || (g === 'b' && (this.info.opts.solo || this.info.opts.players === 3)) || ((g === 'b' || g === 't') && this.info.opts.players === 2);
     const o = this.info.opts, partner = !individual && hum.some(h => h % 2 === seat % 2);
     const fixed = partner ? o.partnerLevel : o.oppLevel;
     if (fixed && fixed !== 'auto' && TIER[g][fixed]) return fixed;
@@ -439,6 +444,8 @@ export class Table {
       askQuick: async (seat, req, ms) => { await this.hold(); return this.askQuick(seat, req, ms); },
       waitNext: async ms => { await this.waitNext(ms); await this.hold(); },
       save: data => this.state.storage.put('game', data),
+      away: seat => this.away.has(seat) || !(i.seats[seat] && i.seats[seat].pid && this.socks.has(i.seats[seat].pid)),
+      cancel: seat => { const a = this.asks.get(seat); if (a) { clearTimeout(a.timer); this.asks.delete(seat); a.resolve(null); } },
     };
   }
   crashed(e) { this.runner = null; for (const ws of this.socks.values()) this.sendWs(ws, { t: 'error', msg: String(e && e.message) }); }
@@ -502,7 +509,7 @@ export class Table {
     const i = this.info, g = i.game;
     const active = i.opts.activeSeats || [0, 1, 2, 3];
     let groups;
-    if (['p', 'r', 'l', 'f', 'i', 'n'].includes(i.game) || (i.game === 'a' && i.opts.players !== 4)) {
+    if (['p', 'r', 'l', 'f', 'i', 'n', 'w', 'j'].includes(i.game) || (i.game === 'a' && i.opts.players !== 4)) {
       groups = active.map(s => [s]);
     } else if (i.game === 'a') {
       groups = [[0, 2], [1, 3]];
@@ -515,7 +522,7 @@ export class Table {
     else groups = [[0, 2], [1, 3]];
     const teams = groups.map(team => team.map(s => i.seats[s].pid ? { pid: i.seats[s].pid, name: i.seats[s].name } : { r: TIER[g][this.levels[s]] }));
     let changes = {};
-    if (this.humanSeats().length) changes = await (await this.registry().fetch('https://do/result', { method: 'POST', body: JSON.stringify({ game: g, teams, winner }) })).json();
+    if (this.humanSeats().length && g !== 'w') changes = await (await this.registry().fetch('https://do/result', { method: 'POST', body: JSON.stringify({ game: g, teams, winner }) })).json();
     for (const s of this.humanSeats()) this.sendSeat(s, { t: 'rating', change: changes[i.seats[s].pid] || null });
     if (this.pauseReq) this.endPauseReq('cancelled', -1);
     i.status = 'over'; this.againVotes = new Set(); await this.save(); await this.state.storage.delete('game');

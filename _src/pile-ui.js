@@ -9,104 +9,7 @@
 // cards stays in until the next jack: slap it first to get back in, or go out. The last player in wins.
 // The first dealer is drawn at random; the deal moves one seat to the left every new game.
 const PileUI = (() => {
-  // ---------------------------------------------------------------- shared
-  const SUITS = ['S', 'H', 'D', 'C'], RN = { 11: 'j', 12: 'q', 13: 'k', 14: 'a' };
-  const key = c => c.s + (RN[c.r] || c.r);
-  const makeDeck = () => { const d = []; for (const s of SUITS) for (let r = 2; r <= 14; r++) d.push({ s, r }); return d; };
-  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  // one card at a time, starting with the player left of the dealer (piles: index 0 is the top card)
-  function dealOut(n, dealer) { const d = shuffle(makeDeck()), piles = Array.from({ length: n }, () => []); let s = (dealer + 1) % n; for (const c of d) { piles[s].push(c); s = (s + 1) % n; } return piles; }
-
-  // ---------------------------------------------------------------- War rules (pure)
-  const War = {
-    cleanOpts(o) { o = o || {}; return { players: [2, 3, 4].includes(+o.players) ? +o.players : 2, down: +o.down === 1 ? 1 : 3, len: [100, 50].includes(+o.len) ? +o.len : 0 }; },
-    newMatch(opts, dealer) {
-      opts = War.cleanOpts(opts); const n = opts.players;
-      return { g: 'w', n, opts, dealer, piles: dealOut(n, dealer), table: Array.from({ length: n }, () => []), cont: null, round: 0, out: Array(n).fill(false), over: false, winner: -1, last: null };
-    },
-    alive: st => st.piles.map((p, s) => s).filter(s => !st.out[s]),
-    upCard: (st, s) => { const t = st.table[s]; for (let i = t.length - 1; i >= 0; i--) if (t[i].up) return t[i].c; return null; },
-    // everyone in the battle turns up a card; in a war, the tied players first put cards face down
-    flip(st) {
-      const war = !!st.cont, who = st.cont || War.alive(st);
-      if (!war) st.round++;
-      for (const s of who) {
-        const p = st.piles[s];
-        if (war) { const k = Math.min(st.opts.down, Math.max(0, p.length - 1)); for (let i = 0; i < k; i++) st.table[s].push({ c: p.shift(), up: false }); }
-        if (p.length) st.table[s].push({ c: p.shift(), up: true });
-      }
-      st.cont = who;
-      return { war, who };
-    },
-    // the highest card takes the table; a tie starts (or continues) a war
-    resolve(st) {
-      const who = st.cont, val = s => (War.upCard(st, s) || { r: 0 }).r, hi = Math.max(...who.map(val));
-      let tied = who.filter(s => val(s) === hi);
-      if (tied.length > 1 && tied.some(s => st.piles[s].length)) {
-        // a tied player with no cards left keeps their face-up card; if every tied player is out of cards, the war is drawn by lot
-        st.cont = tied; return { war: true, tied };
-      }
-      const w = tied[Math.floor(Math.random() * tied.length)], cards = [];
-      for (const t of st.table) for (const x of t) cards.push(x.c);
-      st.piles[w].push(...shuffle(cards));
-      st.table = st.table.map(() => []); st.cont = null; st.last = { winner: w, n: cards.length };
-      for (let s = 0; s < st.n; s++) if (!st.piles[s].length) st.out[s] = true;
-      const alive = War.alive(st);
-      if (alive.length === 1) { st.over = true; st.winner = alive[0]; }
-      else if (st.opts.len && st.round >= st.opts.len) {
-        const most = Math.max(...st.piles.map(p => p.length)), top = st.piles.map((p, s) => s).filter(s => st.piles[s].length === most);
-        st.over = true; st.winner = top.length === 1 ? top[0] : -1;
-      }
-      return { war: false, winner: w, n: cards.length };
-    },
-  };
-
-  // ---------------------------------------------------------------- Slapjack rules (pure)
-  const LEVELS = ['novice', 'average', 'pro', 'cardshark'];
-  // bot reaction time to a slappable card (ms) and how often a bot slaps a queen or king by mistake
-  const BOT = { novice: { lo: 950, hi: 1500, miss: 0.12 }, average: { lo: 680, hi: 1050, miss: 0.05 }, pro: { lo: 420, hi: 650, miss: 0.015 }, cardshark: { lo: 270, hi: 430, miss: 0 } };
-  const Slap = {
-    cleanOpts(o) { o = o || {}; return { players: [2, 3, 4].includes(+o.players) ? +o.players : 2, pairs: o.pairs === 'on' || o.pairs === true ? 'on' : 'off' }; },
-    newMatch(opts, dealer) {
-      opts = Slap.cleanOpts(opts); const n = opts.players;
-      return { g: 'j', n, opts, dealer, piles: dealOut(n, dealer), center: [], turn: (dealer + 1) % n, out: Array(n).fill(false), over: false, winner: -1, seq: 0 };
-    },
-    nextTurn(st, s) { for (let i = 1; i <= st.n; i++) { const t = (s + i) % st.n; if (!st.out[t] && st.piles[t].length) return t; } return -1; },
-    slappable(st) {
-      const c = st.center, a = c[c.length - 1], b = c[c.length - 2];
-      return !!a && (a.c.r === 11 || (st.opts.pairs === 'on' && !!b && b.c.r === a.c.r));
-    },
-    flip(st, s) {
-      const c = st.piles[s].shift(); st.center.push({ c, by: s, rot: Math.round(Math.random() * 36 - 18) }); st.seq++;
-      st.turn = Slap.nextTurn(st, s); if (st.turn < 0 && !st.out[s] && st.piles[s].length) st.turn = s;
-      return c;
-    },
-    endCheck(st) { const alive = st.piles.map((p, s) => s).filter(s => !st.out[s]); if (alive.length === 1) { st.over = true; st.winner = alive[0]; } },
-    slap(st, s) {
-      if (st.over || st.out[s] || !st.center.length) return null;
-      if (Slap.slappable(st)) {
-        const cards = st.center.map(x => x.c); st.center = []; st.piles[s].push(...shuffle(cards)); st.seq++;
-        for (let t = 0; t < st.n; t++) if (t !== s && !st.out[t] && !st.piles[t].length) st.out[t] = true;   // missed the jack with no cards
-        st.turn = s; Slap.endCheck(st);
-        return { ok: true, n: cards.length };
-      }
-      const top = st.center[st.center.length - 1];
-      if (!st.piles[s].length) { st.out[s] = true; Slap.endCheck(st); if (st.turn === s || st.turn < 0) st.turn = Slap.nextTurn(st, s); return { ok: false, out: true }; }
-      const c = st.piles[s].shift(), to = top.by;
-      if (to === s || st.out[to]) st.center.unshift({ c, by: s, rot: Math.round(Math.random() * 36 - 18) }); else st.piles[to].push(c);
-      if (st.turn >= 0 && !st.piles[st.turn].length) st.turn = Slap.nextTurn(st, st.turn);
-      return { ok: false, to: to === s || st.out[to] ? -1 : to };
-    },
-    // nobody left to turn a card (cannot happen with four jacks in play, but never stall): the pile goes to a player still in
-    unstick(st) {
-      const alive = st.piles.map((p, s) => s).filter(s => !st.out[s]), w = alive[Math.floor(Math.random() * alive.length)];
-      st.piles[w].push(...shuffle(st.center.map(x => x.c))); st.center = []; st.turn = w; st.seq++;
-    },
-    botWants(st, lv) { const P = BOT[lv] || BOT.average, top = st.center[st.center.length - 1]; if (Slap.slappable(st)) return true; return !!top && top.c.r >= 12 && Math.random() < P.miss; },
-    // drawn afresh for every card: most reactions sit in the middle of the level's range, and about one in ten is a slow one (distracted)
-    reaction: lv => { const P = BOT[lv] || BOT.average, u = (Math.random() + Math.random()) / 2; return P.lo + u * (P.hi - P.lo) + (Math.random() < 0.1 ? 250 + Math.random() * 450 : 0); },
-  };
-
+  const { War, Slap, LEVELS } = Pile, key = Pile.key;
   // ---------------------------------------------------------------- texts
   const TX = {
     hr: { w: 'Rat', j: 'Slapjack', you: 'Ti', round: 'Runda', cards: n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'karta' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'karte' : 'karata'}`,
@@ -122,7 +25,7 @@ const PileUI = (() => {
   };
 
   // ---------------------------------------------------------------- screen state
-  let api, root = null, g = null, st = null, names = [], level = 'average', tok = 0, auto = false, flipRes = null, slapRes = null, idle = 0, lockUntil = 0, botTimers = [], hinted = false;
+  let api, root = null, g = null, st = null, names = [], level = 'average', tok = 0, auto = false, flipRes = null, slapRes = null, idle = 0, lockUntil = 0, botTimers = [], hinted = false, mode = 'off', ctx = null, t0 = 0, evN = 0;
   class Abort extends Error {}
   const tx = () => TX[api.S.lang === 'hr' ? 'hr' : 'en'];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -130,7 +33,7 @@ const PileUI = (() => {
   const mul = () => api.S.speed === 'slow' ? 1.6 : api.S.speed === 'fast' ? 0.55 : 1;
   const sleep = (ms, raw) => { const t = tok; return new Promise((res, rej) => setTimeout(() => t === tok ? res() : rej(new Abort()), raw ? ms : ms * mul())); };
   const face = c => Cards.frFace(key(c), api.S.fDeck), back = () => Cards.frBack(api.S.fDeck, api.S.fBack);
-  const nameOf = s => s === 0 ? tx().you : api.botName(names[s] || '');
+  const nameOf = s => s === 0 ? tx().you : api.botName((mode === 'net' ? (ctx && ctx.names) || {} : names)[s] || '');
   const SAVE = { w: 'warSave', j: 'slapSave' }, STATS = { w: 'warStats', j: 'slapStats' };
   function init(a) { api = a; }
 
@@ -176,7 +79,7 @@ const PileUI = (() => {
     $('#plMid').onpointerdown = e => { if (g === 'j') { e.preventDefault(); humanSlap(); } };
     $('#plBox').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.a === 'auto') { auto = !auto; api.S.wAuto = auto; api.save(); render(); if (auto && flipRes) { const r = flipRes; flipRes = null; r(true); } } };
   }
-  function leave() { tok++; clearBots(); clearTimeout(idle); flipRes = null; slapRes = null; if (root) root.hidden = true; api.showHome(); }
+  function leave() { tok++; clearBots(); clearTimeout(idle); flipRes = null; slapRes = null; if (root) root.hidden = true; const a = document.querySelector('#awayPill'); if (a) a.remove(); if (mode === 'net' && ctx) ctx.leave(); else api.showHome(); mode = 'off'; }
   if (typeof addEventListener === 'function') addEventListener('resize', () => { if (root && !root.hidden && st) render(); });
 
   const backs = n => Array.from({ length: Math.min(3, n) }, (_, i) => `<span class="plb" style="--i:${i}">${back()}</span>`).join('');
@@ -187,7 +90,7 @@ const PileUI = (() => {
   function render() {
     if (!root || !st) return;
     const t = tx(), n = st.n;
-    $('#plSet').style.display = '';
+    $('#plSet').style.display = mode === 'net' ? 'none' : '';
     $('#plScore').innerHTML = g === 'w' ? `<span>${t.round}</span><b>${st.round}</b>${st.opts.len ? `<small>/ ${st.opts.len}</small>` : ''}` : `<b>${t.j}</b><small>${t.cards(st.center.length)}</small>`;
     const opp = []; for (let s = 1; s < n; s++) opp.push(s);
     $('#plSeats').style.setProperty('--n', opp.length);
@@ -290,6 +193,11 @@ const PileUI = (() => {
   function humanSlap() {
     if (!st || st.over || st.out[0] || performance.now() < lockUntil) return;
     hinted = true; api.S.slapHinted = true;
+    if (mode === 'net') {   // the server judges the race by the reaction time measured here, from the moment the card showed
+      if (!st.center.length) return;
+      if (!Slap.slappable(st)) lockUntil = performance.now() + 700;
+      ctx.send({ a: 'act', act: 'slap', seq: st.seq, rt: Math.round(performance.now() - t0) }); render(); return;
+    }
     doSlap(0);
   }
   function doSlap(s) {
@@ -338,21 +246,28 @@ const PileUI = (() => {
   async function finish() {
     clearBots(); clearTimeout(idle); flipRes = null;
     const t = tx(), my = tok, won = st.winner === 0, draw = g === 'w' && st.over && st.winner === -1;
-    clearSave(g); if (!draw) record(won);
+    if (mode === 'net') { if (ctx.matchDone) ctx.matchDone(); } else { clearSave(g); if (!draw) record(won); }
     render();
     const order = st.piles.map((p, s) => s).sort((a, b) => st.piles[b].length - st.piles[a].length);
     const html = `<h3>${won ? t.won : draw ? t.draw : t.lost}</h3><table class="pis utab"><tbody>${order.map(s => `<tr${s === st.winner ? ' class="w"' : ''}><td>${s === 0 ? t.you : esc(nameOf(s))}</td><td><b>${t.cards(st.piles[s].length)}</b></td></tr>`).join('')}</tbody></table>`;
     await api.fx(won, { cards: [], stats: html });
     if (my !== tok) return;
-    api.openSheet(`${html}<div class="btns"><button class="sec" id="plX">${t.home}</button><button class="pri" id="plA">${t.again}</button></div>`, s => {
+    const L = api.L(), net = mode === 'net';
+    const btns = net ? `<button class="sec" id="plX">${t.home}</button><button class="sec" id="plT">${L.tables}</button><button class="pri" id="plA">${L.playAgain}</button>`
+      : `<button class="sec" id="plX">${t.home}</button><button class="pri" id="plA">${t.again}</button>`;
+    api.openSheet(`${html}<p class="muted" id="ratingLine">${net && ctx.rating ? `${L.rating} ${ctx.rating.r} (${ctx.rating.d >= 0 ? '+' : ''}${ctx.rating.d})` : ''}</p><div class="btns">${btns}</div>`, s => {
       s.querySelector('#plX').onclick = () => { api.closeSheet(); leave(); };
-      s.querySelector('#plA').onclick = () => { api.closeSheet(); start(g); };
+      const T2 = s.querySelector('#plT'); if (T2) T2.onclick = () => { const gg = g; api.closeSheet(); leave(); ctx.lobby(gg); };
+      s.querySelector('#plA').onclick = () => {
+        if (net) { ctx.send({ a: 'again' }); const b = s.querySelector('#plA'); b.disabled = true; b.textContent = L.waitOthers(1, ctx.againOf || 1); }
+        else { api.closeSheet(); start(g); }
+      };
     });
   }
 
   // ---------------------------------------------------------------- start / resume
   function begin(gg, saved) {
-    api.closeSheet(); tok++; clearBots(); clearTimeout(idle); flipRes = null; slapRes = null; g = gg; show();
+    api.closeSheet(); tok++; clearBots(); clearTimeout(idle); flipRes = null; slapRes = null; g = gg; mode = 'off'; show();
     const S = api.S;
     auto = gg === 'w' && !!S.wAuto;
     if (saved) { st = JSON.parse(saved.st); names = saved.names || []; level = saved.level || 'average'; }
@@ -371,6 +286,76 @@ const PileUI = (() => {
   const start = gg => begin(gg, null);
   const resume = gg => begin(gg, api.S[SAVE[gg]]);
 
-  return { init, start, resume, hasSaved, sheet, tx, TX, War, Slap, LEVELS, get state() { return st; } };
+  // ---------------------------------------------------------------- online (the server runs the match; this screen shows it and sends taps)
+  function netAsk() {
+    let used = false;
+    const f = ok => { if (used) return; used = true; if (flipRes === f) flipRes = null; if (ok !== false) ctx.send({ a: 'move', flip: true }); render(); };
+    flipRes = f; render();
+    if (g === 'w' && auto) setTimeout(() => { if (flipRes === f) f(true); }, 450 * mul());
+  }
+  function freshWar(v, ev) { for (const s of ev.who || []) { const t = v.table[s]; for (const x of t.slice(ev.war ? -1 - v.opts.down : -1)) x.fresh = true; } }
+  function netEv(ev, v) {
+    const t = tx(), n = ++evN;
+    if (ev.k === 'matchEnd') { st = v; flipRes = null; finish(); return; }
+    if (ev.k === 'flip' && g === 'w') { freshWar(v, ev); st = v; render(); return; }
+    if (ev.k === 'war') { st = v; render(); for (const s of ev.tied) bubble(s, t.war, 900); return; }
+    if (ev.k === 'take') {
+      const els = [...root.querySelectorAll('#plMid .plstack .tbc')]; bubble(ev.winner, t.takes(ev.n), 800); st = v;
+      sweep(els, ev.winner, 360).then(() => { if (n === evN) render(); }); return;
+    }
+    if (ev.k === 'flip') {   // Slapjack: a card onto the centre pile; the reaction clock starts now
+      const src = seatEl(ev.seat), from = src ? rectOf(src) : null;
+      st = v; if (st.center.length) st.center[st.center.length - 1].fresh = true;
+      if (v.turn !== 0) flipRes = null;
+      render(); t0 = performance.now();
+      const el = root.querySelector('#plMid .plcenter .tbc:last-of-type');
+      if (el && from) { const to = rectOf(el); fly(face(st.center[st.center.length - 1].c), { left: from.left + from.width / 2 - to.width / 2, top: from.top, width: to.width, height: to.height }, to, 200); }
+      return;
+    }
+    if (ev.k === 'slap') {
+      const els = [...root.querySelectorAll('#plMid .plcenter .tbc')];
+      if (ev.ok) {
+        const by = ev.by !== null && ev.by !== undefined && ev.by < 1000 ? ` <small>(${(ev.ms / 1000).toFixed(2)} s)</small>` : '';
+        bubble(ev.seat, `${t.slap} +${ev.n}${by}`, 1100); st = v; sweep(els, ev.seat, 340).then(() => { if (n === evN) render(); });
+      } else {
+        bubble(ev.seat, (ev.out || []).includes(ev.seat) ? `${esc(nameOf(ev.seat))} ${t.out}` : t.wrong, 1000);
+        if (ev.to >= 0) { const a = seatEl(ev.seat), b = seatEl(ev.to); if (a && b) { const ra = rectOf(a); fly(back(), { left: ra.left + ra.width / 2 - 14, top: ra.top, width: 28, height: 40 }, { ...rectOf(b), width: 28, height: 40 }, 360); } }
+        st = v; render();
+      }
+      for (const k of ev.out || []) if (k !== ev.seat || ev.ok) setTimeout(() => bubble(k, `${esc(nameOf(k))} ${t.out}`, 1400), 400);
+      if (v.turn !== 0 && flipRes) flipRes = null;
+      return;
+    }
+    st = v; if (g === 'j' && v.turn !== 0) flipRes = null; render();
+  }
+  function onNet(m, c) {
+    ctx = c;
+    if (m.names) ctx.names = m.names;
+    if (m.t === 'start') { mode = 'net'; tok++; clearBots(); clearTimeout(idle); flipRes = null; st = null; api.closeSheet(); return; }
+    if (m.t === 'state' || m.t === 'ev') {
+      const v = m.view; if (!v) return;
+      if (mode !== 'net' || !root || root.hidden || g !== v.g) { mode = 'net'; g = v.g; tok++; auto = g === 'w' && !!api.S.wAuto; hinted = !!api.S.slapHinted; show(); }
+      if (m.t === 'state') { st = v; flipRes = null; render(); return; }
+      if (m.ev.k === 'start') api.closeSheet();
+      netEv(m.ev, v); return;
+    }
+    if (m.t === 'ask') { const a = document.querySelector('#awayPill'); if (a) a.remove(); if (st) netAsk(); return; }
+    if (m.t === 'ping') { ctx.send({ a: 'act', act: 'pong', id: m.id }); return; }
+    if (m.t === 'away') { flipRes = null; render(); showAway(); return; }
+    if (m.t === 'reject') { api.toast('…'); return; }
+    if (m.t === 'bots') { ctx.botSeats = m.seats; return; }
+    if (m.t === 'rating') { ctx.rating = m.change; const el = document.querySelector('#ratingLine'); if (el && m.change) el.textContent = `${api.L().rating} ${m.change.r} (${m.change.d >= 0 ? '+' : ''}${m.change.d})`; return; }
+    if (m.t === 'again') { ctx.againOf = m.of; const b = document.querySelector('#plA'); if (b && b.disabled) b.textContent = api.L().waitOthers(m.n, m.of); return; }
+    if (m.t === 'error') { api.toast(String(m.msg || 'error')); return; }
+  }
+  function showAway() {
+    if (!root) return;
+    let el = document.querySelector('#awayPill');
+    if (!el) { el = document.createElement('button'); el.id = 'awayPill'; root.appendChild(el); }
+    el.innerHTML = `<span class="ap-s">${api.L().botPlays}</span><b>${api.L().takeOver}</b>`;
+    el.onclick = () => { ctx.send({ a: 'back' }); el.remove(); };
+  }
+
+  return { init, start, resume, hasSaved, sheet, onNet, tx, TX, War, Slap, LEVELS, get state() { return st; } };
 })();
 if (typeof module !== 'undefined') module.exports = PileUI;
