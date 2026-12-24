@@ -134,7 +134,7 @@ const PrefUI = (() => {
     // strip
     const ctr = $('#prCtr'), tr3 = `${[0, 1, 2].map(i => `<span>${i === 0 ? t.you : esc(nameOf(i))} <b>${v.won[i]}</b></span>`).join('')}`;
     if (v.phase === 'play' || v.phase === 'done') {
-      ctr.innerHTML = `${v.raspasy ? `<span class="brct">${t.raspasy}</span>` : v.contract === null || v.contract === undefined ? `<span class="brct">${t.passout}</span>` : `<span class="brct">${bidH(v.contract)}</span>${v.kon ? `<span class="brct">×${2 ** v.kon}</span>` : ''}<span>${t.decl}: <b>${esc(nameOf(v.declarer))}</b></span>`}${tr3}`;
+      ctr.innerHTML = `${v.raspasy ? `<span class="brct">${t.raspasy}</span>` : v.contract === null || v.contract === undefined ? `<span class="brct">${t.passout}</span>` : `<span class="brct">${bidH(v.contract)}</span>${v.kon ? `<span class="brct">×${2 ** v.kon}</span>` : ''}${v.noAces ? `<span class="brct">${t.announce}</span>` : ''}<span>${t.decl}: <b>${esc(nameOf(v.declarer))}</b></span>`}${tr3}`;
     } else if (v.phase === 'whist' || v.phase === 'declare' || v.phase === 'talon') {
       ctr.innerHTML = `<span class="brct">${bidH(v.contract !== null && v.contract !== undefined ? v.contract : v.high.idx)}</span><span>${t.decl}: <b>${esc(nameOf(v.declarer))}</b></span>`;
     } else ctr.innerHTML = `<span>${v.opts.scoring === 'pool' || !v.deals ? t.dealN(v.deal) : t.deal(v.deal, v.deals)}</span>${v.high ? `<span class="brct">${bidH(v.high.idx)}</span><span><b>${esc(nameOf(v.high.seat))}</b></span>` : ''}`;
