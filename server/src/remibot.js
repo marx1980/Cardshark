@@ -2,18 +2,18 @@
 // Novice: opens when it happens to see 51, lays down what it notices, throws away almost at random.
 // Average: finds the best melds in its hand, keeps pairs and near-runs, sheds high cards.
 // Pro: also avoids throwing cards the next player could use, takes discards that help, plans lay-offs and joker swaps.
-// Cardshark: Pro, plus it remembers what each player has picked up and keeps the cards they are collecting away from them.
+// Cardshark: Pro, but before it has opened it keeps its high cards (an unopened hand pays 100 whatever it holds, and high cards reach 51 sooner).
 const RemiAI = (() => {
   const R = typeof Remi !== 'undefined' ? Remi : require('./remi.js');
   const LEVELS = ['novice', 'average', 'pro', 'cardshark'];
   const isJ = R.isJ;
-  // discard weights per level: loose = keep pairs/near-runs, val = shed high cards, feed = don't give the next player
+  // discard weights per level: loose = keep pairs/near-runs, val = shed high cards (uval: the same before opening), feed = don't give the next player
   // a card they can lay off, lay = keep cards I can lay off later, track = avoid what the others collect
   const CFG = {
     novice: {},
     average: { loose: 1.5, val: 0.6, feed: 0, lay: 0, track: 0 },
     pro: { loose: 0, outs: 1.2, val: 0.8, feed: 30, lay: 6, track: 0, late: 1.5 },
-    cardshark: { loose: 0, outs: 1.2, val: 0.8, feed: 30, lay: 6, track: 0, late: 2 }
+    cardshark: { loose: 0, outs: 1.2, val: 0.8, feed: 30, lay: 6, track: 0, late: 2, uval: 0 }
   };
 
   // ---- all melds that can be made from a set of cards (each a list of card ids)
@@ -232,7 +232,7 @@ const RemiAI = (() => {
       // someone is about to go out: get rid of points
       const minOpp = Math.min(...st.hands.map((x, q) => q === p ? 99 : x.length));
       const late = W.late && minOpp <= 3 ? W.late : 1;
-      let v = b.score + looseScore(loose) * W.loose + R.handVal(c) * W.val * late;
+      let v = b.score + looseScore(loose) * W.loose + R.handVal(c) * (!opened && W.uval !== undefined ? W.uval : W.val * late);
       if (W.outs) v += outs(st, loose, seen, opened) * W.outs;
       if (W.look) v -= lookAhead(st, p, rest, seen, W.look) * (W.lookW || 1.5);
       if (W.feed && st.opened[next] && fitsTable(st, c)) v -= W.feed;    // don't feed the next player
