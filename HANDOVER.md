@@ -75,6 +75,7 @@ Remi is a 2–6 player rummy game (Croatian: Remi, sometimes spelled Remmi). It 
 - Everything is in `index.html` (~5.2k lines, no build). Sections are separate `<script>` blocks: ENGINE (`Engine`, aliased `E`), AI TIERS (`AI`), deck art, `Cards`, Solitaire, Uno + `UnoUI`, Poker + `PokerUI`, Remi + `RemiUI`, Bela/Briškula/Trešeta, online `net`, `STR` (strings, hr/en), main UI.
 - Function names repeat across modules (e.g. two `showHint`, two `build();` lines). Match unique context when patching.
 - Version bump on every release: `${t.credit} · vNN` in `index.html` and `const V = 'cardshark-vNN'` in `sw.js` (the service worker cache).
+- Since v134 the service worker serves every file from the cache (opening the app fetches only `sw.js`). Phones get a new release only when `V` in `sw.js` changes: the new worker downloads `index.html` and keeps unchanged files (304), and the page reloads into it on the home screen. A new file the app needs must go in `SHELL`.
 - Online play: `server/` (Cloudflare Worker, `deploy-server.yml`). The hint is hidden when `G.online`.
 
 ## Testing that worked
@@ -225,7 +226,7 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 - **Discards**: the views carry `talonN` (cards in the talon while nobody holds it; everyone gets it). During bidding the trick area shows that many card backs (`#ulTalon`, `.ultalon`); the player who discarded them (`v.talon` is filled for them only) can tap the pile to turn them face up and back (`peek`, reset on every deal, take and bid). The declarer also finds "Your discards" in `declSheet()` during play. Everyone still sees the talon in the hand result.
 - Online needs the server redeployed for `talonN`; until then online tables show no pile (as before).
 
-## v135 – stronger Cardshark (and Pro) bots in Preferans and Rummy
+## v136 – stronger Cardshark (and Pro) bots in Preferans and Rummy
 - Preferans (`server/src/pref.js`): Pro and Cardshark choose each card by dealing the unseen cards many ways (`sampleWorld`: cards played, suits a player showed out of, open hands, a Balkan talon everyone saw) and playing every legal card out to the end of the deal with the plain policy (`searchPlay`, Pro 10 deals, Cardshark 40). Cardshark also simulates its bids, contract choice, invite, solo and no-aces decisions, and the Russian whist (`searchDecision`, 24 deals); Austrian/Balkan whist and kontra stay with the plain rules. Sampled deals are weighted to fit what each player's bids and whists said (`misfit`): without that, simulated kontras were far too bold. The engine now records `st.gone`, `st.voids`, `st.discarded` (Russian too).
 - Rummy (`server/src/remibot.js`, copied by hand into index.html's RemiAI block): Cardshark no longer sheds high cards before it has opened (`uval: 0`).
 - Bot-vs-bot test: `Runner(game, opts, io)` with a fake io (see testing notes); one seat at the higher level, seat rotated per match.
