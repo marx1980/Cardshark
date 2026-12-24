@@ -1243,7 +1243,7 @@ const Engine = (() => {
   const tStr = c => T_ORDER[c.r];
   const tThirds = c => c.r === 'A' ? 3 : (c.r === '3' || c.r === '2' || c.r === 'K' || c.r === 'C' || c.r === 'F') ? 1 : 0;
   function tNew(opts) {
-    // local rules (opts): akuze, longNap, thirdsToLast, signals, clockwise
+    // local rules (opts): akuze, longNap, nameMiss, thirdsToLast, signals, clockwise
     const seats = opts.players === 2 ? [0, 2] : opts.clockwise ? [0, 3, 2, 1] : [0, 1, 2, 3];
     return { game: 't', opts, seats, teams: 2, dealer: seats[Math.floor(Math.random() * seats.length)], score: [0, 0], rows: [] };
   }
@@ -1252,7 +1252,9 @@ const Engine = (() => {
     const out = [];
     for (const r of ['3', '2', 'A']) {
       const n = hand.filter(c => c.r === r).length;
-      if (n >= 3) out.push({ type: n === 4 ? 'four' : 'three', r, val: n });
+      if (n === 4) out.push({ type: 'four', r, val: 4 });
+      // three of a kind; with the nameMiss rule the declarer also names the missing suit
+      else if (n === 3) out.push(opts.nameMiss ? { type: 'three', r, val: 3, miss: [0, 1, 2, 3].find(s => !hand.some(c => c.s === s && c.r === r)) } : { type: 'three', r, val: 3 });
     }
     for (let s = 0; s < 4; s++) {
       if (!['A', '2', '3'].every(r => hand.some(c => c.s === s && c.r === r))) continue;
@@ -1607,6 +1609,7 @@ const AI = (() => {
     if (g === 't' && st.akuze) for (const s of st.seats) if (s !== viewer) for (const d of st.akuze[s]) {
       if (d.type === 'napolitana') ['A', '2', '3'].forEach(r => { fixed['b' + d.s + r] = s; });
       if (d.type === 'four') [0, 1, 2, 3].forEach(x => { fixed['b' + x + d.r] = s; });
+      if (d.type === 'three' && d.miss !== undefined) [0, 1, 2, 3].filter(x => x !== d.miss).forEach(x => { fixed['b' + x + d.r] = s; });
     }
     if (g === 't' && st.public) for (const id of st.public) if (!fixed[id]) { const s = st.seats.find(x => x !== viewer); fixed[id] = s; }
     const stockFixed = (g === 'b' && st.stock && st.stock.length) ? st.stock[0] : null; // the face-up briškula
@@ -9410,7 +9413,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings ----------
-const DEF = { lang: (navigator.language || '').toLowerCase().startsWith('hr') ? 'hr' : 'en', bMode: 'p4', bTarget: 3, tMode: 4, tTarget: 41, tAkuze: true, tLongNap: false, tThirdsLast: false, tSignals: true, tClockwise: false, bReveal: false, hTarget: 1001, speed: 'normal', bLevel: 'cardshark', tLevel: 'cardshark', hLevel: 'cardshark', tap: 2, bDeck: 'triestine', hDeck: 'hungarian', uVar: 'classic', uPlayers: 4, uLevel: 'cardshark', uTarget: 500, takeover: 0 };
+const DEF = { lang: (navigator.language || '').toLowerCase().startsWith('hr') ? 'hr' : 'en', bMode: 'p4', bTarget: 3, tMode: 4, tTarget: 41, tAkuze: true, tLongNap: false, tNameMiss: false, tThirdsLast: false, tSignals: true, tClockwise: false, bReveal: false, hTarget: 1001, speed: 'normal', bLevel: 'cardshark', tLevel: 'cardshark', hLevel: 'cardshark', tap: 2, bDeck: 'triestine', hDeck: 'hungarian', uVar: 'classic', uPlayers: 4, uLevel: 'cardshark', uTarget: 500, takeover: 0 };
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem('stih.v1') || '{}')); } catch (e) { }
 // older saves had players + double separately; 4-player double is not a real variant
@@ -9461,7 +9464,7 @@ const STR = {
     sumT: () => `${S.tMode === 2 ? '2 igrača' : '4 igrača · u paru'} · do ${S.tTarget}`, tModeN: n => n === 2 ? '2 · jedan na jedan' : '4 · u paru',
     akuza: 'Akuža', akuzaPts: 'akuže', drew: 'Vuče ', akTitle: 'Akuže', akShort: 'Ak.', akNone: 'Nema akuža',
     localRules: 'Lokalna pravila', sigName: { kucam: 'Kucam!', strisco: 'Strišo', volo: 'Volo' },
-    rAkuze: ['Akuže', 'Tri ili četiri trice, dvice, asa i napolitana'], rLongNap: ['Duga napolitana', '+1 za svaku sljedeću kartu u nizu (K, konj, fanat…)'],
+    rAkuze: ['Akuže', 'Tri ili četiri trice, dvice, asa i napolitana'], rLongNap: ['Duga napolitana', '+1 za svaku sljedeću kartu u nizu (K, konj, fanat…)'], rNameMiss: ['Tri iste: boja koja fali', 'Uz tri iste karte kaže se koja boja fali'], akMiss: s => `fale ${s}`,
     rThirds: ['Ostatak trećina zadnjem štihu', 'Zadnji štih nosi do 11 bodova umjesto +1'], rSignals: ['Znakovi partneru', 'Kucam, strišo i volo (samo u četvero)'],
     rClockwise: ['U smjeru kazaljke', 'Inače se igra suprotno od kazaljke'],
     akuzaName: d => d.type === 'napolitana' ? 'napolitana' : `${d.type === 'four' ? 'četiri' : 'tri'} ${({ '3': 'trice', '2': 'dvice', A: 'asa' })[d.r]}`,
@@ -9539,7 +9542,7 @@ const STR = {
     sumT: () => `${S.tMode === 2 ? '2 players' : '4 players · pairs'} · to ${S.tTarget}`, tModeN: n => n === 2 ? '2 · head to head' : '4 · pairs',
     akuza: 'Declares', akuzaPts: 'declarations', drew: 'Drew ', akTitle: 'Declarations', akShort: 'Decl.', akNone: 'No declarations',
     localRules: 'Local rules', sigName: { kucam: 'Knock!', strisco: 'Slide', volo: 'Last one' },
-    rAkuze: ['Declarations (akuže)', 'Three or four 3s, 2s, aces, and the napolitana'], rLongNap: ['Long napolitana', '+1 for each further card in sequence (K, knight, fante…)'],
+    rAkuze: ['Declarations (akuže)', 'Three or four 3s, 2s, aces, and the napolitana'], rLongNap: ['Long napolitana', '+1 for each further card in sequence (K, knight, fante…)'], rNameMiss: ['Three of a kind: missing suit', 'Declaring three of a kind also names the missing suit'], akMiss: s => `no ${s}`,
     rThirds: ['Leftover thirds to last trick', 'Last trick tops the hand up to 11 instead of +1'], rSignals: ['Signals to partner', 'Knock, slide and last-card (4 players only)'],
     rClockwise: ['Play clockwise', 'Otherwise play goes counter-clockwise'],
     akuzaName: d => d.type === 'napolitana' ? 'napolitana' : `${d.type === 'four' ? 'four' : 'three'} ${({ '3': 'threes', '2': 'twos', A: 'aces' })[d.r]}`,
@@ -9668,7 +9671,7 @@ const RULES = {
 <ul><li><b>Kucam</b> – onaj tko otvara traži da partner nosi najjačom kartom te boje i vrati istu boju.</li>
 <li><b>Strišo</b> – imam još puno karata te boje.</li>
 <li><b>Volo</b> – ovo mi je zadnja karta te boje.</li></ul>
-<p class="muted">Akuže, dugu napolitanu, ostatak trećina, znakove i smjer igre možeš uključiti ili isključiti pod „Lokalna pravila“ prije početka partije.</p>`,
+<p class="muted">Akuže, dugu napolitanu, boju koja fali uz tri iste, ostatak trećina, znakove i smjer igre možeš uključiti ili isključiti pod „Lokalna pravila“ prije početka partije.</p>`,
     h: `<h3>Belote</h3>
 <p class="muted">Mađarice, 32 karte: herc, bundeva, zeleni i žir. Igraju se dva para: ti i partner protiv dva protivnika. Sve ide suprotno od kazaljke.</p>
 <h4>Jačina i bodovi</h4>
@@ -9767,7 +9770,7 @@ const RULES = {
 <ul><li><b>Knock (kucam)</b> – the leader asks partner to take with their best card of the suit and lead it back.</li>
 <li><b>Slide (strišo)</b> – I still have many cards of this suit.</li>
 <li><b>Last one (volo)</b> – this is my last card of the suit.</li></ul>
-<p class="muted">Declarations, long napolitana, leftover thirds, signals and direction of play can be switched on or off under "Local rules" before a match.</p>`,
+<p class="muted">Declarations, long napolitana, naming the missing suit of three of a kind, leftover thirds, signals and direction of play can be switched on or off under "Local rules" before a match.</p>`,
     h: `<h3>Belote</h3>
 <p class="muted">German-suited cards, 32 cards: hearts, bells, leaves and acorns. Two pairs play: you and your partner against two opponents. Everything goes counter-clockwise.</p>
 <h4>Rank and points</h4>
@@ -9959,7 +9962,7 @@ function showGameSheet(game) {
   const body = game === 'b'
     ? `<div class="glab">${t.players}</div><div class="seg dark modes" role="group">${['s3', 's4', 'p4', 'd2'].map(m => `<button data-k="bMode" data-v="${m}" aria-pressed="${S.bMode === m}">${t.modeN(m)}</button>`).join('')}</div>${lvl}<div class="gsep"></div><div class="glab">${t.matchTo}</div>` + seg('bTarget', [[2, t.target(2)], [3, t.target(3)], [4, t.target(4)]]) + `<div class="gsep"></div><div class="rules-list"><label class="tog"><span><b>${t.reveal}</b></span><input type="checkbox" data-opt="bReveal" ${S.bReveal ? 'checked' : ''}></label></div>`
     : game === 't' ? `<div class="glab">${t.players}</div>` + seg('tMode', [[4, t.tModeN(4)], [2, t.tModeN(2)]]) + lvl + `<div class="gsep"></div><div class="glab">${t.hTo}</div>` + seg('tTarget', [[21, '21'], [31, '31'], [41, '41']])
-      + `<div class="gsep"></div><div class="glab">${t.localRules}</div><div class="rules-list">${[['tAkuze', t.rAkuze], ['tLongNap', t.rLongNap], ['tThirdsLast', t.rThirds], ['tSignals', t.rSignals], ['tClockwise', t.rClockwise]].map(([k, [lab, sub]]) => `<label class="tog"><span><b>${lab}</b><small>${sub}</small></span><input type="checkbox" data-opt="${k}" ${S[k] ? 'checked' : ''}></label>`).join('')}</div>`
+      + `<div class="gsep"></div><div class="glab">${t.localRules}</div><div class="rules-list">${[['tAkuze', t.rAkuze], ['tLongNap', t.rLongNap], ['tNameMiss', t.rNameMiss], ['tThirdsLast', t.rThirds], ['tSignals', t.rSignals], ['tClockwise', t.rClockwise]].map(([k, [lab, sub]]) => `<label class="tog"><span><b>${lab}</b><small>${sub}</small></span><input type="checkbox" data-opt="${k}" ${S[k] ? 'checked' : ''}></label>`).join('')}</div>`
     : lvl.replace('<div class="gsep"></div>', '') + `<div class="gsep"></div><div class="glab">${t.hTo}</div>` + seg('hTarget', [[501, '501'], [701, '701'], [1001, '1001']]);
   openSheet(`<div class="gsh"><h3>${gameName(game)}</h3><button class="link" id="gRules">${t.rules}</button></div>
     <div class="gsegs">${body}${lastToggle(game)}</div>
@@ -10637,7 +10640,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v131</p>
+    <p class="muted credit">v132</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
@@ -11660,7 +11663,7 @@ function startGame(game, resume) {
     return;
   }
   if (game === 'b') { G = E.bNew({ ...B_MODES[S.bMode], target: S.bTarget, reveal: S.bMode === 'p4' && S.bReveal }); }
-  else if (game === 't') { G = E.tNew({ players: S.tMode, target: S.tTarget, akuze: S.tAkuze, longNap: S.tLongNap, thirdsToLast: S.tThirdsLast, signals: S.tSignals, clockwise: S.tClockwise }); }
+  else if (game === 't') { G = E.tNew({ players: S.tMode, target: S.tTarget, akuze: S.tAkuze, longNap: S.tLongNap, nameMiss: !!S.tNameMiss, thirdsToLast: S.tThirdsLast, signals: S.tSignals, clockwise: S.tClockwise }); }
   else { G = E.hNew({ target: S.hTarget }); }
   // the first dealer is random; every hand then passes the deal to the next player
   G.dealer = G.seats[Math.floor(Math.random() * G.seats.length)];
@@ -11899,19 +11902,22 @@ function showZvanja() {
   const rows = Object.keys(per).map(s => `<div class="zseat"><div class="zname">${esc(name(+s))}</div><div class="zgroups">${per[s].map(group).join('')}</div></div>`).join('');
   openSheet(`<h3>${t.zvTitle}</h3><div class="zlist">${rows || `<p class="muted">${t.declNone}</p>`}</div>${close}`, bind);
 }
-// Trešeta akuže: the cards of a napolitana or four of a kind; three of a kind is only named (its missing suit is not announced)
+// Trešeta akuže: the cards of a napolitana or four of a kind, and of three of a kind when its missing suit was named (local rule nameMiss)
 const T_NAP = ['3', '2', 'A', 'K', 'C', 'F', '7', '6', '5', '4'];
 function akuzaCards(d) {
   if (d.type === 'napolitana') return T_NAP.slice(0, d.len || 3).map(r => 'b' + d.s + r);
   if (d.type === 'four') return [0, 1, 2, 3].map(s => 'b' + s + d.r);
+  if (d.type === 'three' && d.miss !== undefined) return [0, 1, 2, 3].filter(s => s !== d.miss).map(s => 'b' + s + d.r);
   return null;
 }
+// "three aces" and, when the missing suit was named, "three aces (no Cups)"
+const akuzaLabel = d => L().akuzaName(d) + (d.type === 'three' && d.miss !== undefined ? ` (${L().akMiss(suitName('t', d.miss))})` : '');
 function showAkuze() {
   const t = L();
   if (!G || G.game !== 't' || G.opts.akuze === false) return;
   const deck = E.bDeck(), byId = id => deck.find(c => c.id === id), A = G.akuze || {};
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-  const item = d => { const ids = akuzaCards(d); return `<div class="zak"><span class="zd">${cap(t.akuzaName(d))}<b>+${d.val}</b></span>${ids ? `<span class="zcards">${ids.map(id => `<span class="svgc">${face('t', byId(id))}</span>`).join('')}</span>` : ''}</div>`; };
+  const item = d => { const ids = akuzaCards(d); return `<div class="zak"><span class="zd">${cap(akuzaLabel(d))}<b>+${d.val}</b></span>${ids ? `<span class="zcards">${ids.map(id => `<span class="svgc">${face('t', byId(id))}</span>`).join('')}</span>` : ''}</div>`; };
   // me first, then in seating order
   const i0 = Math.max(0, G.seats.indexOf(0)), order = G.seats.slice(i0).concat(G.seats.slice(0, i0));
   const pairs = G.seats.length === 4;
@@ -11982,7 +11988,7 @@ async function tresetaMatch(my, cont) {
     if (!resumed) for (const s of E.roundFrom(G, G.leader)) {
       const ds = G.akuze[s]; if (!ds.length) continue;
       any = true;
-      bubble(s, `${t().akuza}: ${ds.map(d => t().akuzaName(d)).join(', ')} +${ds.reduce((x, d) => x + d.val, 0)}`, true, 2600);
+      bubble(s, `${t().akuza}: ${ds.map(akuzaLabel).join(', ')} +${ds.reduce((x, d) => x + d.val, 0)}`, true, 2600);
       await sleep(SPEED().ai * 0.8); check(my);
     }
     if (any) { await sleep(SPEED().trick); check(my); }
@@ -12146,7 +12152,7 @@ async function showLobby(game) {
       if (!S.name) { nm.focus(); return; }
       const g = game;
       const opts = g === 'b' ? { mode: S.onBMode || S.bMode || 'p4', target: S.bTarget }
-        : g === 't' ? { players: +(S.onTPlayers || S.tMode || 4), target: S.tTarget, akuze: S.tAkuze, longNap: S.tLongNap, thirdsToLast: S.tThirdsLast, signals: S.tSignals, clockwise: S.tClockwise }
+        : g === 't' ? { players: +(S.onTPlayers || S.tMode || 4), target: S.tTarget, akuze: S.tAkuze, longNap: S.tLongNap, nameMiss: !!S.tNameMiss, thirdsToLast: S.tThirdsLast, signals: S.tSignals, clockwise: S.tClockwise }
           : g === 'h' ? { target: S.hTarget }
             : g === 'a' ? { players: +S.onAPlayers || 2, target: S.onATarget || 101 }
             : g === 'c' ? {}
@@ -12368,7 +12374,7 @@ async function handleNet(m) {
       reveal(ev.seat, `<div class="zb-head">${esc(name(ev.seat))}</div><div class="zb-cards">${groups}</div>`, 3000);
       renderBar(); break;
     }
-    case 'akuza': bubble(ev.seat, `${t.akuza}: ${ev.ds.map(d => t.akuzaName(d)).join(', ')} +${ev.ds.reduce((x, d) => x + d.val, 0)}`, true, 2600); break;
+    case 'akuza': bubble(ev.seat, `${t.akuza}: ${ev.ds.map(akuzaLabel).join(', ')} +${ev.ds.reduce((x, d) => x + d.val, 0)}`, true, 2600); break;
     case 'play':
       pending = null;
       if (ev.sig && G.opts.signals && G.seats.length === 4) bubble(ev.seat, t.sigName[ev.sig], ev.sig === 'kucam', 1600);

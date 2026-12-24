@@ -385,7 +385,7 @@ const Engine = (() => {
   const tStr = c => T_ORDER[c.r];
   const tThirds = c => c.r === 'A' ? 3 : (c.r === '3' || c.r === '2' || c.r === 'K' || c.r === 'C' || c.r === 'F') ? 1 : 0;
   function tNew(opts) {
-    // local rules (opts): akuze, longNap, thirdsToLast, signals, clockwise
+    // local rules (opts): akuze, longNap, nameMiss, thirdsToLast, signals, clockwise
     const seats = opts.players === 2 ? [0, 2] : opts.clockwise ? [0, 3, 2, 1] : [0, 1, 2, 3];
     return { game: 't', opts, seats, teams: 2, dealer: seats[seats.length - 1], score: [0, 0], rows: [] };
   }
@@ -394,7 +394,9 @@ const Engine = (() => {
     const out = [];
     for (const r of ['3', '2', 'A']) {
       const n = hand.filter(c => c.r === r).length;
-      if (n >= 3) out.push({ type: n === 4 ? 'four' : 'three', r, val: n });
+      if (n === 4) out.push({ type: 'four', r, val: 4 });
+      // three of a kind; with the nameMiss rule the declarer also names the missing suit
+      else if (n === 3) out.push(opts.nameMiss ? { type: 'three', r, val: 3, miss: [0, 1, 2, 3].find(s => !hand.some(c => c.s === s && c.r === r)) } : { type: 'three', r, val: 3 });
     }
     for (let s = 0; s < 4; s++) {
       if (!['A', '2', '3'].every(r => hand.some(c => c.s === s && c.r === r))) continue;
