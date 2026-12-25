@@ -4,6 +4,7 @@ const TablicUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, selC = null, selT = new Set(), chain = Promise.resolve(),
     tok = 0, levels = [], offNames = [], ctx = null, away = false, myReq = false, idleTimer = 0, nextRes = null, lastEnd = null;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Tablić', players: 'Igrači', target: 'Do', we: 'Mi', they: 'Oni', you: 'Ti', partner: 'Partner', stock: 'Špil', pile: 'Hrpa', take: 'Uzmi', lay: 'Ostavi', clear: 'Poništi',
       yourTurn: 'Tvoj potez', thinking: n => `${n} igra…`, tabla: 'TABLA!', round: 'Runda', cards: 'Karte', pts: 'Bodovi', most: 'Najviše', tablas: 'Table', total: 'Ukupno', next: 'Dalje',
@@ -43,6 +44,7 @@ const TablicUI = (() => {
     $('#tbAct').onclick = e => { const b = e.target.closest('button'); if (b) act(b.dataset.a); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); away = false; const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) { ctx.leave(); } else api.showHome();
@@ -67,6 +69,12 @@ const TablicUI = (() => {
     if (mode === 'net') ctx.send({ a: 'move', card: mv.card, take: mv.take });
     else if (askRes) { const r = askRes; askRes = null; r(mv); }
     render();
+  }
+
+  // hint: the card and the cards it takes, selected for me (the selection shows them; a glow would invite a tap that undoes it); I still press Take or Lay down
+  function hintShow(a) {
+    return { sel: [...a.take.map(id => `#tbTable [data-id="${id}"]`), `#tbAct [data-a="${a.take.length ? 'take' : 'lay'}"]`],
+      apply: () => { selC = a.card; selT = new Set(a.take); render(); } };
   }
 
   // ---------------------------------------------------------------- drawing
@@ -217,7 +225,7 @@ const TablicUI = (() => {
     const h = {
       opts, saved, st: null, turn: null, fromHuman: false,
       io: {
-        sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().bad); },
+        sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().bad); },
         waitNext: () => new Promise(res => { nextRes = res; })
       },
       emit(ev) { const v = T.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; const t_ = tok; enqueue(() => handle(ev, v)); },
@@ -229,9 +237,11 @@ const TablicUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = true; selC = null; selT.clear(); render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = false; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();

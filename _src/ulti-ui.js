@@ -4,6 +4,7 @@ const UltiUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, chain = Promise.resolve(), tok = 0, levels = [], offNames = [], ctx = null,
     myReq = null, idleTimer = 0, nextRes = null, lastEnd = null, selD = new Set(), selK = new Set(), selB = {}, shownTrick = null, peek = false;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Ulti', you: 'Ti', pass: 'Pas', take: 'Uzmi talon', bid: 'Licitiraj', deal: (n, m) => `Igra ${n}/${m}`, yourTurn: 'Tvoj potez', bidding: n => `${n} licitira…`, playing: n => `${n} igra…`, waitingFor: n => `${n} odlučuje…`,
       pickDis: 'Odaberi 2 karte za odbaciti i licitaciju', takeQ: 'Uzmi talon ili pas?', declareT: 'Odaberi adut', kontraQ: 'Kontra?', next: 'Dalje', won: 'Pobjeda!', lost: 'Poraz', again: 'Nova igra', home: 'Početna',
@@ -69,6 +70,7 @@ const UltiUI = (() => {
     $('#ulBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) ctx.leave(); else api.showHome();
@@ -85,6 +87,19 @@ const UltiUI = (() => {
     s.nt = undefined; s[k] = !s[k];
     if (s[k] && k === 'F') s.T = false; if (s[k] && k === 'T') s.F = false;
     if (s[k] && k === 'D') s.A = false; if (s[k] && k === 'A') s.D = false;
+  }
+  // hint: take the talon or pass, the bid with its two discards (set up for me), the trump, which games to double, or the card
+  function hintShow(a) {
+    const B = '#ulBox ';
+    if (a.act === 'play') return { sel: [`#ulHand [data-id="${a.card}"]`] };
+    if (a.act === 'declare') return { sel: [`${B}[data-a="trump"][data-v="${a.trump}"]`] };
+    if (a.act === 'kontra') return { sel: [B + '[data-a="kontra"]'], apply: () => { selK = new Set(a.comps); render(); } };
+    if (a.act === 'bid') {
+      const b = U.bidsFor(cur.opts).by[a.id]; if (!b) return null;
+      const sb = b.nt ? { nt: b.comps[0], open: b.open } : { red: b.red, open: b.open, F: b.comps.includes('F'), T: b.comps.includes('T'), U: b.comps.includes('U'), A: b.comps.includes('A'), D: b.comps.includes('D') };
+      return { sel: [B + '[data-a="bid"]'], apply: () => { selB = sb; selD = new Set(a.discard); render(); } };
+    }
+    return { sel: [`${B}[data-a="${a.act}"]`] };
   }
   function boxTap(b) {
     if (!myReq) return;
@@ -303,7 +318,7 @@ const UltiUI = (() => {
   function makeHost(opts, saved) {
     const h = {
       opts, saved, st: null, turn: null, fromHuman: false,
-      io: { sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
+      io: { sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
       emit(ev) { const v = U.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; enqueue(() => handle(ev, v)); },
       checkpoint: async at => ckpt(at),
       async getAction(seat, req, bot) {
@@ -313,9 +328,11 @@ const UltiUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = req; selD = new Set(); selK = new Set(); cur = U.view(h.st, 0); cur.turn = 0; render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = null; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();
