@@ -4,6 +4,7 @@ const GinUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, selC = null, chain = Promise.resolve(),
     tok = 0, levels = [], offNames = [], ctx = null, away = false, myReq = false, idleTimer = 0, nextRes = null, lastEnd = null;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Gin Rummy', target: 'Do', you: 'Ti', stock: 'Špil', take: 'Uzmi', pass: 'Pas', discard: 'Baci', knock: 'Kucaj', gin: 'Gin', big: 'Veliki gin', dead: 'Višak',
       yourTurn: 'Tvoj potez', thinking: n => `${n} igra…`, hand: n => `Ruka ${n}`, under: 'Undercut', void: 'Neriješeno', won: 'Pobjeda!', lost: 'Poraz', next: 'Dalje',
@@ -43,6 +44,7 @@ const GinUI = (() => {
     $('#gnAct').onclick = e => { const b = e.target.closest('button'); if (b) act(b.dataset.a); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); away = false; const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) { ctx.leave(); } else api.showHome();
@@ -68,6 +70,14 @@ const GinUI = (() => {
     if (mode === 'net') ctx.send({ a: 'move', act: mv.act, id: mv.id });
     else if (askRes) { const r = askRes; askRes = null; r(mv); }
     render();
+  }
+
+  // hint: which pile to draw from, take or pass the first card, or which card to discard (selected for me) and whether to knock
+  function hintShow(a) {
+    if (phase() === 'draw') return { sel: [a.act === 'take' ? '#gnDisc' : '#gnStock'] };
+    if (a.act === 'take' || a.act === 'pass' || a.act === 'big') return { sel: [`#gnAct [data-a="${a.act}"]`] };
+    if (!a.id) return null;
+    return { sel: [`#gnAct [data-a="${a.act}"]`], apply: () => { selC = a.id; render(); } };
   }
 
   // ---------------------------------------------------------------- drawing
@@ -221,7 +231,7 @@ const GinUI = (() => {
     const h = {
       opts, saved, st: null, turn: null, fromHuman: false,
       io: {
-        sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast((tx().err[m.rule] || tx().err.bad)); },
+        sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast((tx().err[m.rule] || tx().err.bad)); },
         waitNext: () => new Promise(res => { nextRes = res; })
       },
       emit(ev) { const v = G.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; enqueue(() => handle(ev, v)); },
@@ -233,9 +243,11 @@ const GinUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = true; selC = null; cur = G.view(h.st, 0); cur.turn = 0; render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = false; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();
