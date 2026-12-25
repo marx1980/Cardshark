@@ -904,6 +904,52 @@ function landSplit(root, side) {
   for (const el of [...root.children]) { if (el.tagName === 'HEADER') continue; (el.matches(side) ? mine : main).appendChild(el); }
   root.append(main, mine); root.classList.add('lsplit');
 }
+// the player's hand in games with big hands (10+ cards): Settings › Hand picks a fan, one row, two overlapping rows or a grid
+// (two rows, no card covering another) for every game;
+// auto keeps each game's own look (Trešeta a fan, Remi two rows past 11 cards, the rest one row).
+const HandLayout = (() => {
+  const BIG = ['t', 'r', 'gin', 'l', 'c', 'f', 'i'];
+  const sideways = () => matchMedia('(orientation:landscape) and (max-height:540px)').matches;
+  // 'fan' | 'row' | 'rows' | 'grid' for game g holding n cards
+  function pick(S, g, n) {
+    if (!BIG.includes(g)) return 'row';
+    let s = (S && S.handStyle) || 'auto';
+    if (s === 'auto') s = g === 't' ? 'fan' : g === 'r' && n > 11 ? 'rows' : 'row';
+    if ((s === 'rows' || s === 'grid') && (n < 9 || sideways())) s = n < 9 ? 'row' : 'fan';
+    if (s === 'fan' && n < 2) s = 'row';
+    return s;
+  }
+  // card places for a fan or two rows in a box W wide; cards are anchored by their bottom edge.
+  // Fan: each card turns about a point below the hand, at most 4° apart (64° in all), the outer corners 2 px inside the box (6 px or more from the screen edge).
+  function make(style, n, W, ratio, maxCw = 96) {
+    if (style === 'fan') {
+      const da = Math.min(4, 64 / Math.max(1, n - 1)) * Math.PI / 180, am = da * (n - 1) / 2;
+      const cw = Math.max(40, Math.min(maxCw, W / (1 + (n - 1) * 0.58) * 1.1)), ch = cw * ratio;
+      const top = Math.min((W / 2 - 2 - cw / 2 * Math.cos(am)) / Math.sin(am), cw * 1.04 / da);
+      const r = Math.max(ch, top - ch), lift = r * (1 - Math.cos(am)) + cw / 2 * Math.sin(am);
+      return { cw, h: lift + ch + 6, fan: true,
+        pos: i => `left:${((W - cw) / 2).toFixed(1)}px;top:auto;bottom:${(lift + 3).toFixed(1)}px;transform-origin:50% calc(100% + ${r.toFixed(1)}px);rotate:${((i - (n - 1) / 2) * da).toFixed(4)}rad;z-index:${i + 1}` };
+    }
+    // grid: two rows where no card covers another, 4 px apart (cards overlap sideways only if they would get narrower than 40 px)
+    if (style === 'grid') {
+      const per = Math.ceil(n / 2), gap = 4;
+      let cw = Math.min(maxCw, 70, (W - 8 - gap * (per - 1)) / per), step = cw + gap;
+      if (cw < 40) { cw = 40; step = per > 1 ? (W - 8 - cw) / (per - 1) : 0; }
+      const ch = cw * ratio;
+      return { cw, h: ch * 2 + 6 + 4, fan: false,
+        pos: i => { const row = i < per ? 0 : 1, col = row ? i - per : i, inRow = row ? n - per : per, x0 = (W - (cw + step * (inRow - 1))) / 2;
+          return `left:${(x0 + col * step).toFixed(1)}px;top:auto;bottom:${(row ? 2 : 2 + ch + 6).toFixed(1)}px;z-index:${i + 1}`; } };
+    }
+    // two rows: the first holds the extra card; the second overlaps it by 42% of a card's height
+    const cut = Math.ceil(n / 2), per = cut;
+    const cw = Math.min(maxCw, 70, (W - 8) / (1 + 0.72 * (per - 1))), ch = cw * ratio;
+    const step = per > 1 ? Math.min(cw * 0.86, (W - 8 - cw) / (per - 1)) : 0;
+    return { cw, h: ch * 1.58 + 8, fan: false,
+      pos: i => { const row = i < cut ? 0 : 1, col = row ? i - cut : i, inRow = row ? n - cut : cut, x0 = (W - (cw + step * (inRow - 1))) / 2;
+        return `left:${(x0 + col * step).toFixed(1)}px;top:auto;bottom:${(row ? 2 : 2 + ch * 0.58).toFixed(1)}px;z-index:${i + 1}`; } };
+  }
+  return { pick, make };
+})();
 // points in thirds (Trešeta) shown as 2/3 or 1 1/3, never 0.666…
 function fracPts(x) {
   const n = Math.round(x * 3), neg = n < 0, a = Math.abs(n), w = Math.floor(a / 3), r = a % 3;
@@ -3256,9 +3302,11 @@ const UnoUI = (() => {
     const W = el.clientWidth || 360, n = cs.length;
     const cw = Math.min(78, Math.max(52, W / 5.2)), step = n > 1 ? Math.min(cw * 0.78, (W - cw - 8) / (n - 1)) : 0;
     const total = cw + step * Math.max(0, n - 1), x0 = (W - total) / 2;
-    el.style.setProperty('--cw', cw + 'px');
+    // Settings › Hand: a fan or two rows instead of one row
+    const lay = HandLayout.pick(api.S, 'l', n), alt = lay === 'row' ? null : HandLayout.make(lay, n, W, 1.5, 78);
+    el.style.setProperty('--cw', (alt ? alt.cw : cw) + 'px'); el.style.height = alt ? alt.h + 18 + 'px' : '';
     el.classList.toggle('myturn', !!wait);
-    el.innerHTML = cs.map((c, i) => `<button class="ucard${ok.has(c.id) ? ' ok' : ''}" data-id="${c.id}" style="left:${(x0 + i * step).toFixed(1)}px;z-index:${i + 1}">${shown(c)}</button>`).join('');
+    el.innerHTML = cs.map((c, i) => `<button class="ucard${ok.has(c.id) ? ' ok' : ''}" data-id="${c.id}" style="${alt ? alt.pos(i) : `left:${(x0 + i * step).toFixed(1)}px;z-index:${i + 1}`}">${shown(c)}</button>`).join('');
   }
   function renderAct() {
     const t = T(), a = [];
@@ -4986,14 +5034,17 @@ const RemiUI = (() => {
     const el = $('#rHand'), h = sorted(st.hands[0]);
     for (const id of [...sel]) if (!h.some(c => c.id === id)) sel.delete(id);
     const W = el.clientWidth || 360, n = h.length;
-    const rows = n > 11 ? 2 : 1, per = Math.ceil(n / rows);
+    // Settings › Hand: Remi's own two rows, one row, a fan or a grid
+    const lay = HandLayout.pick(api.S, 'r', n), fan = lay === 'fan' || lay === 'grid' ? HandLayout.make(lay, n, W, parseFloat(getComputedStyle(el).getPropertyValue('--rr')) || 1.5, 72) : null;
+    const rows = lay === 'rows' ? 2 : 1, per = Math.ceil(n / rows);
     const cw = Math.min(66, Math.max(44, W / 6.2)), step = per > 1 ? Math.min(cw * 0.86, (W - cw - 4) / (per - 1)) : 0;
     el.style.setProperty('--cw', cw + 'px'); el.style.height = `calc(${rows} * (var(--cw) * var(--rr) * ${rows > 1 ? 0.62 : 1}) + ${rows > 1 ? 'var(--cw) * var(--rr) * .38 + ' : ''}16px)`;
+    if (fan) { el.style.setProperty('--cw', fan.cw + 'px'); el.style.height = fan.h + 12 + 'px'; }
     el.classList.toggle('myturn', !!myTurn());
     el.innerHTML = h.map((c, i) => {
       const row = Math.floor(i / per), col = i % per, inRow = Math.min(per, n - row * per);
       const x0 = (W - (cw + step * (inRow - 1))) / 2;
-      return `<div class="rc${sel.has(c.id) ? ' sel' : ''}${c.id === st.mustUse && st.turn === 0 ? ' must' : ''}" data-id="${c.id}" style="left:${(x0 + col * step).toFixed(1)}px;top:calc(${row} * var(--cw) * var(--rr) * .62);z-index:${i + 1}">${face(c)}</div>`;
+      return `<div class="rc${sel.has(c.id) ? ' sel' : ''}${c.id === st.mustUse && st.turn === 0 ? ' must' : ''}" data-id="${c.id}" style="${fan ? fan.pos(i) : `left:${(x0 + col * step).toFixed(1)}px;top:calc(${row} * var(--cw) * var(--rr) * .62);z-index:${i + 1}`}">${face(c)}</div>`;
     }).join('');
   }
   function renderAct() {
@@ -6400,10 +6451,12 @@ const BridgeUI = (() => {
     // my hand
     const hand = $('#brHand'), mh = v.hands[0] || [], W2 = hand.clientWidth || root.clientWidth || 360, k2 = mh.length;
     const cw2 = Math.max(34, Math.min(62, Math.floor((W2 - 16) / (1 + 0.55 * Math.max(0, k2 - 1)))));
-    hand.style.setProperty('--cw', cw2 + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
+    // Settings › Hand: a fan or two rows instead of one row
+    const lay2 = HandLayout.pick(api.S, 'c', k2), alt2 = lay2 === 'row' ? null : HandLayout.make(lay2, k2, W2, (parseFloat(getComputedStyle(root).getPropertyValue('--rr')) || 1.5), 72);
+    hand.style.setProperty('--cw', (alt2 ? alt2.cw : cw2) + 'px'); hand.style.height = alt2 ? alt2.h + 10 + 'px' : `calc(var(--cw) * var(--rr) + 16px)`;
     const total2 = cw2 + (k2 - 1) * cw2 * 0.55, left2 = (W2 - total2) / 2, mineP = myReq && myReq.kind === 'play' && (myReq.for === undefined || myReq.for === 0);
     const legal2 = mineP ? B.legalPlays(mh, v.trick).map(c => c.id) : null;
-    hand.innerHTML = mh.map((c, i) => `<div class="tbc${mineP && !legal2.includes(c.id) ? ' dim' : ''}${mineP && legal2.includes(c.id) ? ' ok' : ''}" data-id="${c.id}" style="left:${left2 + i * cw2 * 0.55}px">${face(c)}</div>`).join('');
+    hand.innerHTML = mh.map((c, i) => `<div class="tbc${mineP && !legal2.includes(c.id) ? ' dim' : ''}${mineP && legal2.includes(c.id) ? ' ok' : ''}" data-id="${c.id}" style="${alt2 ? alt2.pos(i) : `left:${left2 + i * cw2 * 0.55}px`}">${face(c)}</div>`).join('');
     // status
     const sEl = $('#brStatus');
     let msg = '';
@@ -6998,10 +7051,12 @@ const GinUI = (() => {
     const gap = 10, nG = groups.length;
     const cw = Math.max(36, Math.min(60, Math.floor((W - 12 - gap * Math.max(0, nG - 1)) / (1 + 0.6 * Math.max(0, k - 1)))));
     const step = cw * 0.6, total = cw + Math.max(0, k - 1) * step + gap * Math.max(0, nG - 1), left0 = Math.max(4, (W - 8 - total) / 2);
-    hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 18px)`;
-    let x = left0, html = '';
+    // Settings › Hand: a fan or two rows (melds first, without the gaps between groups) instead of one row
+    const lay = HandLayout.pick(api.S, 'gin', k), alt = lay === 'row' ? null : HandLayout.make(lay, k, W, (parseFloat(getComputedStyle(root).getPropertyValue('--rr')) || 1.5), 72);
+    hand.style.setProperty('--cw', (alt ? alt.cw : cw) + 'px'); hand.style.height = alt ? alt.h + 12 + 'px' : `calc(var(--cw) * var(--rr) + 18px)`;
+    let x = left0, html = '', j = 0;
     groups.forEach((g, gi) => {
-      g.forEach(c => { html += `<div class="tbc${selC === c.id ? ' sel' : ''}${myReq && v.phase === 'discard' ? '' : ' wait'}${gi < A.melds.length ? ' mld' : ''}" data-id="${c.id}" style="left:${x}px">${face(c)}</div>`; x += step; });
+      g.forEach(c => { html += `<div class="tbc${selC === c.id ? ' sel' : ''}${myReq && v.phase === 'discard' ? '' : ' wait'}${gi < A.melds.length ? ' mld' : ''}" data-id="${c.id}" style="${alt ? alt.pos(j++) : `left:${x}px`}">${face(c)}</div>`; x += step; });
       x += gap;
     });
     hand.innerHTML = html;
@@ -8400,10 +8455,12 @@ const PrefUI = (() => {
     // my hand
     const hand = $('#prHand'), mh = v.hand, W = hand.clientWidth || root.clientWidth || 360, k = mh.length;
     const cw = Math.max(30, Math.min(60, Math.floor((W - 16) / (1 + 0.55 * Math.max(0, k - 1)))));
-    hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
+    // Settings › Hand: a fan or two rows instead of one row
+    const lay = HandLayout.pick(api.S, 'f', k), alt = lay === 'row' ? null : HandLayout.make(lay, k, W, (parseFloat(getComputedStyle(root).getPropertyValue('--rr')) || 1.5), 72);
+    hand.style.setProperty('--cw', (alt ? alt.cw : cw) + 'px'); hand.style.height = alt ? alt.h + 10 + 'px' : `calc(var(--cw) * var(--rr) + 16px)`;
     const total = cw + Math.max(0, k - 1) * cw * 0.55, left = (W - total) / 2, play = myReq && myReq.kind === 'play';
     const legal = play ? P.legalPlays(mh, v.trick, trumpNow()).map(c => c.id) : null;
-    hand.innerHTML = mh.map((c, i) => `<div class="tbc${play && !legal.includes(c.id) ? ' dim' : ''}${play && legal.includes(c.id) ? ' ok' : ''}${selD.has(c.id) ? ' sel' : ''}" data-id="${c.id}" style="left:${left + i * cw * 0.55}px">${face(c)}</div>`).join('');
+    hand.innerHTML = mh.map((c, i) => `<div class="tbc${play && !legal.includes(c.id) ? ' dim' : ''}${play && legal.includes(c.id) ? ' ok' : ''}${selD.has(c.id) ? ' sel' : ''}" data-id="${c.id}" style="${alt ? alt.pos(i) : `left:${left + i * cw * 0.55}px`}">${face(c)}</div>`).join('');
     { const op = $('#prOpen'); if (v.open && v.open.length) { op.innerHTML = v.open.map(c => `<div class="tbc">${face(c)}</div>`).join(''); op.hidden = false; } else { op.innerHTML = ''; op.hidden = true; } }
     // status
     const sEl = $('#prStatus'); let msg = '';
@@ -9361,11 +9418,13 @@ const UltiUI = (() => {
     } else au.hidden = true;
     const hand = $('#ulHand'), mh = v.hand, W = hand.clientWidth || root.clientWidth || 360, k = mh.length;
     const cw = Math.max(26, Math.min(60, Math.floor((W - 16) / (1 + 0.55 * Math.max(0, k - 1)))));
-    hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
+    // Settings › Hand: a fan or two rows instead of one row
+    const lay = HandLayout.pick(api.S, 'i', k), alt = lay === 'row' ? null : HandLayout.make(lay, k, W, (parseFloat(getComputedStyle(root).getPropertyValue('--rr')) || 1.5), 72);
+    hand.style.setProperty('--cw', (alt ? alt.cw : cw) + 'px'); hand.style.height = alt ? alt.h + 10 + 'px' : `calc(var(--cw) * var(--rr) + 16px)`;
     const total = cw + Math.max(0, k - 1) * cw * 0.55, left = (W - total) / 2, play = myReq && myReq.kind === 'play';
     let legal = null;
     if (play) legal = U.legalPlays(mh, v.trick, U.ctxOf({ opts: v.opts, bidId: v.bidId, trump: v.trump, trickNo: v.trickNo, declarer: v.declarer === 0 ? 0 : -1 }, 0)).map(c => c.id);
-    hand.innerHTML = mh.map((c, i) => `<div class="tbc${play && !legal.includes(c.id) ? ' dim' : ''}${play && legal.includes(c.id) ? ' ok' : ''}${selD.has(c.id) ? ' sel' : ''}" data-id="${c.id}" style="left:${left + i * cw * 0.55}px">${face(c)}</div>`).join('');
+    hand.innerHTML = mh.map((c, i) => `<div class="tbc${play && !legal.includes(c.id) ? ' dim' : ''}${play && legal.includes(c.id) ? ' ok' : ''}${selD.has(c.id) ? ' sel' : ''}" data-id="${c.id}" style="${alt ? alt.pos(i) : `left:${left + i * cw * 0.55}px`}">${face(c)}</div>`).join('');
     { const op = $('#ulOpen'); if (v.open && v.open.length) { op.innerHTML = v.open.map(c => `<div class="tbc">${face(c)}</div>`).join(''); op.hidden = false; } else { op.innerHTML = ''; op.hidden = true; } }
     const sEl = $('#ulStatus'); let msg = '';
     if (myReq) msg = myReq.kind === 'bid' ? (v.took ? t.pickDis : t.takeQ) : myReq.kind === 'declare' ? t.declareT : myReq.kind === 'kontra' ? t.kontraQ : t.yourTurn;
@@ -10825,7 +10884,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- settings ----------
-const DEF = { lang: (navigator.language || '').toLowerCase().startsWith('hr') ? 'hr' : 'en', bMode: 'p4', bTarget: 3, tMode: 4, tTarget: 41, tAkuze: true, tLongNap: false, tNameMiss: false, tThirdsLast: false, tSignals: true, tClockwise: false, bReveal: false, hTarget: 1001, speed: 'normal', bLevel: 'cardshark', tLevel: 'cardshark', hLevel: 'cardshark', tap: 2, bDeck: 'triestine', hDeck: 'hungarian', uVar: 'classic', uPlayers: 4, uLevel: 'cardshark', uTarget: 500, takeover: 0 };
+const DEF = { lang: (navigator.language || '').toLowerCase().startsWith('hr') ? 'hr' : 'en', bMode: 'p4', bTarget: 3, tMode: 4, tTarget: 41, tAkuze: true, tLongNap: false, tNameMiss: false, tThirdsLast: false, tSignals: true, tClockwise: false, bReveal: false, hTarget: 1001, speed: 'normal', handStyle: 'auto', bLevel: 'cardshark', tLevel: 'cardshark', hLevel: 'cardshark', tap: 2, bDeck: 'triestine', hDeck: 'hungarian', uVar: 'classic', uPlayers: 4, uLevel: 'cardshark', uTarget: 500, takeover: 0 };
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem('stih.v1') || '{}')); } catch (e) { }
 // older saves had players + double separately; 4-player double is not a real variant
@@ -10870,7 +10929,7 @@ const STR = {
       draw: 'Vučenje', draw1: '1 karta', draw3: '3 karte', passes: 'Prolazi kroz špil', inf: 'Bez ograničenja', scoring: 'Bodovanje', standard: 'Standardno', vegas: 'Vegas', none: 'Bez bodova', timed: 'Bodovi ovise o vremenu', tapMove: 'Dodir sam premješta kartu', zoomKeep: 'Zapamti zoom', left: 'Špil na desnoj strani', cont: 'Nastavi', played: 'Odigrano', wonN: 'Riješeno', best: 'Najbolje vrijeme', bestScore: 'Najviše bodova', streak: 'Niz pobjeda' },
     online: 'Online', join: 'Pridruži se', rejoin: 'Nastavi online igru', gameGone: 'Ta igra više ne postoji', playAgain: 'Igraj opet', waitOthers: (n, m) => `Čeka se ostale · ${n}/${m}`, tables: 'Otvoreni stolovi', newTable: 'Novi stol', noTables: 'Nema otvorenih stolova', host: 'Domaćin', yourName: 'Tvoje ime', sit: 'Sjedni', free: 'Slobodno', startT: 'Započni', waitHost: 'Čeka se domaćin', invite: 'Pozovi', leaveT: 'Izađi', leaveConfirm: 'Izaći sa stola?', botPlays: 'Bot igra za tebe', takeOver: 'Pritisni ovdje za nastavak igre', pz: { btn: 'Pauza', ask: n => `${n} traži pauzu`, yes: 'Pauziraj', no: 'Igraj dalje', asking: 'Čeka se odgovor', cancel: 'Odustani', paused: 'Pauza', by: n => `Pauzirao: ${n}`, resume: 'Nastavi', resumed: n => `${n} nastavlja igru`, declined: n => `${n} igra dalje`, noAnswer: 'Nema odgovora', cancelled: 'Bez pauze' }, rating: 'Rejting', offline: 'Nema veze sa serverom', reconnecting: 'Ponovno spajanje…', copied: 'Poveznica kopirana', bots: 'Prazna mjesta igraju botovi', create: 'Otvori stol',
     auto: 'Auto', level: 'Protivnici', partner: 'Partner', stats: 'Statistika', lvShort: { novice: 'Poč.', average: 'Pros.', pro: 'Pro', cardshark: 'Shark' }, lv: { novice: 'Početnik', average: 'Prosječan', pro: 'Pro', cardshark: 'Cardshark' },
-    speed: 'Brzina', takeover: 'Preuzimanje bota (u sek)', never: 'Nikad', slow: 'Sporo', normal: 'Normalno', fast: 'Brzo', tap: 'Igranje karte', tap1: 'Jedan dodir', tap2: 'Dva dodira',
+    speed: 'Brzina', handStyle: 'Karte u ruci', hsAuto: 'Auto', hsFan: 'Lepeza', hsRow: 'Red', hsRows: 'Dva reda', hsGrid: 'Mreža', takeover: 'Preuzimanje bota (u sek)', never: 'Nikad', slow: 'Sporo', normal: 'Normalno', fast: 'Brzo', tap: 'Igranje karte', tap1: 'Jedan dodir', tap2: 'Dva dodira',
     rules: 'Pravila', rulesB: 'Pravila briškule', rulesH: 'Pravila bele',
     settings: 'Postavke', language: 'Jezik',
     sumT: () => `${S.tMode === 2 ? '2 igrača' : '4 igrača · u paru'} · do ${S.tTarget}`, tModeN: n => n === 2 ? '2 · jedan na jedan' : '4 · u paru',
@@ -10948,7 +11007,7 @@ const STR = {
       draw: 'Draw', draw1: '1 card', draw3: '3 cards', passes: 'Passes through the stock', inf: 'Unlimited', scoring: 'Scoring', standard: 'Standard', vegas: 'Vegas', none: 'None', timed: 'Timed scoring', tapMove: 'Tap moves the card for you', zoomKeep: 'Remember zoom', left: 'Stock on the right', cont: 'Continue', played: 'Played', wonN: 'Solved', best: 'Best time', bestScore: 'Best score', streak: 'Win streak' },
     online: 'Online', join: 'Join', rejoin: 'Rejoin online game', gameGone: 'That game no longer exists', playAgain: 'Play again', waitOthers: (n, m) => `Waiting for others · ${n}/${m}`, tables: 'Open tables', newTable: 'New table', noTables: 'No open tables', host: 'Host', yourName: 'Your name', sit: 'Sit', free: 'Free', startT: 'Start', waitHost: 'Waiting for the host', invite: 'Invite', leaveT: 'Leave', leaveConfirm: 'Leave the table?', botPlays: 'A bot is playing for you', takeOver: 'Press here to resume the game', pz: { btn: 'Pause', ask: n => `${n} asks to pause`, yes: 'Pause', no: 'Keep playing', asking: 'Waiting for the others', cancel: 'Cancel', paused: 'Paused', by: n => `Paused by ${n}`, resume: 'Resume', resumed: n => `${n} resumed the game`, declined: n => `${n} wants to keep playing`, noAnswer: 'No answer', cancelled: 'No pause' }, rating: 'Rating', offline: 'Can’t reach the server', reconnecting: 'Reconnecting…', copied: 'Link copied', bots: 'Empty seats are played by bots', create: 'Open table',
     auto: 'Auto', level: 'Opponents', partner: 'Partner', stats: 'Stats', lvShort: { novice: 'Nov.', average: 'Avg.', pro: 'Pro', cardshark: 'Shark' }, lv: { novice: 'Novice', average: 'Average', pro: 'Pro', cardshark: 'Cardshark' },
-    speed: 'Speed', takeover: 'Bot takeover (in sec)', never: 'Never', slow: 'Slow', normal: 'Normal', fast: 'Fast', tap: 'Playing a card', tap1: 'One tap', tap2: 'Two taps',
+    speed: 'Speed', handStyle: 'Hand', hsAuto: 'Auto', hsFan: 'Fan', hsRow: 'Row', hsRows: 'Two rows', hsGrid: 'Grid', takeover: 'Bot takeover (in sec)', never: 'Never', slow: 'Slow', normal: 'Normal', fast: 'Fast', tap: 'Playing a card', tap1: 'One tap', tap2: 'Two taps',
     rules: 'Rules', rulesB: 'Briscola rules', rulesH: 'Belote rules',
     settings: 'Settings', language: 'Language',
     sumT: () => `${S.tMode === 2 ? '2 players' : '4 players · pairs'} · to ${S.tTarget}`, tModeN: n => n === 2 ? '2 · head to head' : '4 · pairs',
@@ -12102,12 +12161,13 @@ function showSettings() {
   openSheet(`<h3>${t.settings}</h3>
     <h4>${t.language}</h4>${seg('lang', [['hr', 'Hrvatski'], ['en', 'English']])}
     <h4>${t.speed}</h4>${seg('speed', [['slow', t.slow], ['normal', t.normal], ['fast', t.fast]])}
+    <h4>${t.handStyle}</h4>${seg('handStyle', [['auto', t.hsAuto], ['fan', t.hsFan], ['row', t.hsRow], ['rows', t.hsRows], ['grid', t.hsGrid]])}
     <h4>${t.takeover}</h4><div class="tk"><input type="range" id="tkr" min="0" max="${TAKE_STEPS.length - 1}" step="1" value="${TAKE_STEPS.indexOf(+S.takeover || 0) < 0 ? TAKE_STEPS.length - 1 : TAKE_STEPS.indexOf(+S.takeover || 0)}" aria-label="${t.takeover}"><div class="tk-l">${TAKE_STEPS.map((v, k) => `<span data-k="${k}" class="${k === (TAKE_STEPS.indexOf(+S.takeover || 0) < 0 ? TAKE_STEPS.length - 1 : TAKE_STEPS.indexOf(+S.takeover || 0)) ? 'on' : ''}" style="left:calc(14px + (100% - 28px) * ${k} / ${TAKE_STEPS.length - 1})">${v || t.never}</span>`).join('')}</div></div>
     <h4>${t.deckB}</h4><div class="decks">${deckRow('b', pickB, 'bDeck')}</div>
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v141</p>
+    <p class="muted credit">v142</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
@@ -12500,7 +12560,9 @@ function renderNetHand() {
     const ORD = { S: 0, H: 1, C: 2, D: 3, X: 4 };
     cards.sort((a, b) => NET?.sortBy === 'suit' ? ORD[a.s] - ORD[b.s] || a.r - b.r || String(a.id).localeCompare(String(b.id)) : (Remi.isJ(a) - Remi.isJ(b)) || a.r - b.r || ORD[a.s] - ORD[b.s]);
   }
-  const rows = G.game === 'r' && cards.length > 11 ? 2 : 1, per = Math.ceil(cards.length / rows) || 1;
+  // Settings › Hand: Remi keeps its own two rows; a fan, and two rows in L'Unico!, come from HandLayout
+  const lay = HandLayout.pick(S, G.game, cards.length);
+  const rows = G.game === 'r' && lay === 'rows' ? 2 : 1, per = Math.ceil(cards.length / rows) || 1;
   const cw = G.game === 'l' ? Math.min(78, Math.max(52, width / 5.2))
     : G.game === 'p' ? Math.min(92, width / 2.4, width / (cards.length * 1.08 || 1))
       : G.game === 'r' ? Math.min(66, Math.max(44, width / 6.2))
@@ -12510,6 +12572,8 @@ function renderNetHand() {
   const rr = Cards.frRatio(S.fDeck);
   el.style.setProperty('--cw', cw + 'px');
   el.style.height = G.game === 'r' && rows > 1 ? `${cw * rr * 1.62 + 16}px` : `${cw * (G.game === 'l' ? 1.5 : rr) + (G.game === 'l' ? 24 : 6)}px`;
+  const alt = lay !== 'row' && rows === 1 ? HandLayout.make(lay, cards.length, width, G.game === 'l' ? 1.5 : rr, G.game === 'l' ? 78 : 72) : null;
+  if (alt) { el.style.setProperty('--cw', alt.cw + 'px'); el.style.height = alt.h + (G.game === 'l' ? 18 : 0) + 'px'; }
   const req = NET?.req, legal = req?.legal ? new Set(req.legal) : null;
   const selectable = G.game === 'r' ? req?.kind === 'remi' && req.phase === 'play'
     : G.game === 'p' ? req?.kind === 'pokerDraw'
@@ -12523,6 +12587,7 @@ function renderNetHand() {
     button.className = `hc${selected.has(key) ? ' sel net-picked' : ''}${off ? ' off' : ''}`;
     button.dataset.netId = key; button.dataset.id = String(c.id); button.style.left = `${x0 + (rows > 1 ? i % per : i) * step}px`;
     if (rows > 1) { button.style.top = `${Math.floor(i / per) * cw * rr * 0.62}px`; button.style.bottom = 'auto'; }
+    if (alt) button.style.cssText += ';' + alt.pos(i);
     if (G.game === 'r' && c.id === G.mustUse) button.classList.add('must');
     button.setAttribute('aria-label', String(c.id)); if (off) button.setAttribute('aria-disabled', 'true');
     button.append(netFaceNode(c)); return button;
@@ -12879,8 +12944,9 @@ function renderHand() {
   });
   const n = cards.length + (showTalon ? 2 : 0);
   const W = el.clientWidth || 360, ratio = Cards.ratio(deckOf(G.game));
-  // Tressette: ten cards held as a fan curving upwards, 10% larger (never past the size a short hand already has)
-  const fan = G.game === 't';
+  // Tressette: ten cards held as a fan curving upwards, 10% larger (never past the size a short hand already has);
+  // Settings › Hand may turn it into one row or two rows
+  const lay = HandLayout.pick(S, G.game, n), fan = lay === 'fan', two = lay === 'rows' || lay === 'grid' ? HandLayout.make(lay, n, W, ratio) : null;
   let cw = Math.min(96, W / (1 + Math.max(0, n - 1) * 0.58) * (fan ? 1.1 : 1));
   // sideways phone: the hand shares the right column with the turn line, so its height is what limits the cards
   if (matchMedia('(orientation:landscape) and (max-height:540px)').matches) {
@@ -12893,9 +12959,9 @@ function renderHand() {
   const x0 = (W - total) / 2;
   const fa = fan ? handFan(el, W, n, cw, ratio) : null;
   el.classList.toggle('fanned', !!fa);
-  el.style.setProperty('--cw', cw + 'px');
-  el.style.height = (fa ? fa.h : cw * ratio) + 6 + 'px';
-  const pos = i => fa ? `left:${(W - cw) / 2}px;bottom:${fa.lift}px;--fr:${fa.r}px;--a:${fa.a(i)}rad` : `left:${x0 + i * step}px`;
+  el.style.setProperty('--cw', (two ? two.cw : cw) + 'px');
+  el.style.height = (two ? two.h : (fa ? fa.h : cw * ratio) + 6) + 'px';
+  const pos = i => two ? two.pos(i) : fa ? `left:${(W - cw) / 2}px;bottom:${fa.lift}px;--fr:${fa.r}px;--a:${fa.a(i)}rad` : `left:${x0 + i * step}px`;
   const legal = pending ? pending.legal : null;
   el.classList.toggle('live', !!pending);
   let html = cards.map((c, i) => {

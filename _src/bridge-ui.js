@@ -135,10 +135,12 @@ const BridgeUI = (() => {
     // my hand
     const hand = $('#brHand'), mh = v.hands[0] || [], W2 = hand.clientWidth || root.clientWidth || 360, k2 = mh.length;
     const cw2 = Math.max(34, Math.min(62, Math.floor((W2 - 16) / (1 + 0.55 * Math.max(0, k2 - 1)))));
-    hand.style.setProperty('--cw', cw2 + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
+    // Settings › Hand: a fan or two rows instead of one row
+    const lay2 = HandLayout.pick(api.S, 'c', k2), alt2 = lay2 === 'row' ? null : HandLayout.make(lay2, k2, W2, (parseFloat(getComputedStyle(root).getPropertyValue('--rr')) || 1.5), 72);
+    hand.style.setProperty('--cw', (alt2 ? alt2.cw : cw2) + 'px'); hand.style.height = alt2 ? alt2.h + 10 + 'px' : `calc(var(--cw) * var(--rr) + 16px)`;
     const total2 = cw2 + (k2 - 1) * cw2 * 0.55, left2 = (W2 - total2) / 2, mineP = myReq && myReq.kind === 'play' && (myReq.for === undefined || myReq.for === 0);
     const legal2 = mineP ? B.legalPlays(mh, v.trick).map(c => c.id) : null;
-    hand.innerHTML = mh.map((c, i) => `<div class="tbc${mineP && !legal2.includes(c.id) ? ' dim' : ''}${mineP && legal2.includes(c.id) ? ' ok' : ''}" data-id="${c.id}" style="left:${left2 + i * cw2 * 0.55}px">${face(c)}</div>`).join('');
+    hand.innerHTML = mh.map((c, i) => `<div class="tbc${mineP && !legal2.includes(c.id) ? ' dim' : ''}${mineP && legal2.includes(c.id) ? ' ok' : ''}" data-id="${c.id}" style="${alt2 ? alt2.pos(i) : `left:${left2 + i * cw2 * 0.55}px`}">${face(c)}</div>`).join('');
     // status
     const sEl = $('#brStatus');
     let msg = '';

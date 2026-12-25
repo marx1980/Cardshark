@@ -169,11 +169,13 @@ const UltiUI = (() => {
     } else au.hidden = true;
     const hand = $('#ulHand'), mh = v.hand, W = hand.clientWidth || root.clientWidth || 360, k = mh.length;
     const cw = Math.max(26, Math.min(60, Math.floor((W - 16) / (1 + 0.55 * Math.max(0, k - 1)))));
-    hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
+    // Settings › Hand: a fan or two rows instead of one row
+    const lay = HandLayout.pick(api.S, 'i', k), alt = lay === 'row' ? null : HandLayout.make(lay, k, W, (parseFloat(getComputedStyle(root).getPropertyValue('--rr')) || 1.5), 72);
+    hand.style.setProperty('--cw', (alt ? alt.cw : cw) + 'px'); hand.style.height = alt ? alt.h + 10 + 'px' : `calc(var(--cw) * var(--rr) + 16px)`;
     const total = cw + Math.max(0, k - 1) * cw * 0.55, left = (W - total) / 2, play = myReq && myReq.kind === 'play';
     let legal = null;
     if (play) legal = U.legalPlays(mh, v.trick, U.ctxOf({ opts: v.opts, bidId: v.bidId, trump: v.trump, trickNo: v.trickNo, declarer: v.declarer === 0 ? 0 : -1 }, 0)).map(c => c.id);
-    hand.innerHTML = mh.map((c, i) => `<div class="tbc${play && !legal.includes(c.id) ? ' dim' : ''}${play && legal.includes(c.id) ? ' ok' : ''}${selD.has(c.id) ? ' sel' : ''}" data-id="${c.id}" style="left:${left + i * cw * 0.55}px">${face(c)}</div>`).join('');
+    hand.innerHTML = mh.map((c, i) => `<div class="tbc${play && !legal.includes(c.id) ? ' dim' : ''}${play && legal.includes(c.id) ? ' ok' : ''}${selD.has(c.id) ? ' sel' : ''}" data-id="${c.id}" style="${alt ? alt.pos(i) : `left:${left + i * cw * 0.55}px`}">${face(c)}</div>`).join('');
     { const op = $('#ulOpen'); if (v.open && v.open.length) { op.innerHTML = v.open.map(c => `<div class="tbc">${face(c)}</div>`).join(''); op.hidden = false; } else { op.innerHTML = ''; op.hidden = true; } }
     const sEl = $('#ulStatus'); let msg = '';
     if (myReq) msg = myReq.kind === 'bid' ? (v.took ? t.pickDis : t.takeQ) : myReq.kind === 'declare' ? t.declareT : myReq.kind === 'kontra' ? t.kontraQ : t.yourTurn;

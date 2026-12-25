@@ -183,10 +183,12 @@ const PrefUI = (() => {
     // my hand
     const hand = $('#prHand'), mh = v.hand, W = hand.clientWidth || root.clientWidth || 360, k = mh.length;
     const cw = Math.max(30, Math.min(60, Math.floor((W - 16) / (1 + 0.55 * Math.max(0, k - 1)))));
-    hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 16px)`;
+    // Settings › Hand: a fan or two rows instead of one row
+    const lay = HandLayout.pick(api.S, 'f', k), alt = lay === 'row' ? null : HandLayout.make(lay, k, W, (parseFloat(getComputedStyle(root).getPropertyValue('--rr')) || 1.5), 72);
+    hand.style.setProperty('--cw', (alt ? alt.cw : cw) + 'px'); hand.style.height = alt ? alt.h + 10 + 'px' : `calc(var(--cw) * var(--rr) + 16px)`;
     const total = cw + Math.max(0, k - 1) * cw * 0.55, left = (W - total) / 2, play = myReq && myReq.kind === 'play';
     const legal = play ? P.legalPlays(mh, v.trick, trumpNow()).map(c => c.id) : null;
-    hand.innerHTML = mh.map((c, i) => `<div class="tbc${play && !legal.includes(c.id) ? ' dim' : ''}${play && legal.includes(c.id) ? ' ok' : ''}${selD.has(c.id) ? ' sel' : ''}" data-id="${c.id}" style="left:${left + i * cw * 0.55}px">${face(c)}</div>`).join('');
+    hand.innerHTML = mh.map((c, i) => `<div class="tbc${play && !legal.includes(c.id) ? ' dim' : ''}${play && legal.includes(c.id) ? ' ok' : ''}${selD.has(c.id) ? ' sel' : ''}" data-id="${c.id}" style="${alt ? alt.pos(i) : `left:${left + i * cw * 0.55}px`}">${face(c)}</div>`).join('');
     { const op = $('#prOpen'); if (v.open && v.open.length) { op.innerHTML = v.open.map(c => `<div class="tbc">${face(c)}</div>`).join(''); op.hidden = false; } else { op.innerHTML = ''; op.hidden = true; } }
     // status
     const sEl = $('#prStatus'); let msg = '';

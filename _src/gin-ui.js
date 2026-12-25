@@ -106,10 +106,12 @@ const GinUI = (() => {
     const gap = 10, nG = groups.length;
     const cw = Math.max(36, Math.min(60, Math.floor((W - 12 - gap * Math.max(0, nG - 1)) / (1 + 0.6 * Math.max(0, k - 1)))));
     const step = cw * 0.6, total = cw + Math.max(0, k - 1) * step + gap * Math.max(0, nG - 1), left0 = Math.max(4, (W - 8 - total) / 2);
-    hand.style.setProperty('--cw', cw + 'px'); hand.style.height = `calc(var(--cw) * var(--rr) + 18px)`;
-    let x = left0, html = '';
+    // Settings › Hand: a fan or two rows (melds first, without the gaps between groups) instead of one row
+    const lay = HandLayout.pick(api.S, 'gin', k), alt = lay === 'row' ? null : HandLayout.make(lay, k, W, (parseFloat(getComputedStyle(root).getPropertyValue('--rr')) || 1.5), 72);
+    hand.style.setProperty('--cw', (alt ? alt.cw : cw) + 'px'); hand.style.height = alt ? alt.h + 12 + 'px' : `calc(var(--cw) * var(--rr) + 18px)`;
+    let x = left0, html = '', j = 0;
     groups.forEach((g, gi) => {
-      g.forEach(c => { html += `<div class="tbc${selC === c.id ? ' sel' : ''}${myReq && v.phase === 'discard' ? '' : ' wait'}${gi < A.melds.length ? ' mld' : ''}" data-id="${c.id}" style="left:${x}px">${face(c)}</div>`; x += step; });
+      g.forEach(c => { html += `<div class="tbc${selC === c.id ? ' sel' : ''}${myReq && v.phase === 'discard' ? '' : ' wait'}${gi < A.melds.length ? ' mld' : ''}" data-id="${c.id}" style="${alt ? alt.pos(j++) : `left:${x}px`}">${face(c)}</div>`; x += step; });
       x += gap;
     });
     hand.innerHTML = html;
