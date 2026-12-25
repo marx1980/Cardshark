@@ -24,7 +24,7 @@ const Engine = (() => {
     // 4 players: two pairs; 3 players: each for themselves (one 2 removed, 39 cards); 2 players: double hand
     const seats = opts.players === 4 ? [0, 1, 2, 3] : opts.players === 3 ? [0, 1, 3] : [0, 2];
     const teams = opts.players === 3 ? 3 : (opts.players === 4 && opts.solo) ? 4 : 2; // solo: four players, each for themselves
-    return { game: 'b', opts, seats, teams, dealer: seats[seats.length - 1], wins: Array(teams).fill(0), history: [] };
+    return { game: 'b', opts, seats, teams, dealer: seats[Math.floor(Math.random() * seats.length)], wins: Array(teams).fill(0), history: [] };
   }
   function bDeal(st) {
     st.removed = st.seats.length === 3 ? 'b02' : null;
@@ -115,7 +115,7 @@ const Engine = (() => {
   const hStr = (c, T) => c.s === T ? 100 + T_STR[c.r] : N_STR[c.r];
   const hPts = (c, T) => (c.s === T ? T_PTS : N_PTS)[c.r] || 0;
 
-  function hNew(opts) { return { game: 'h', opts, seats: [0, 1, 2, 3], dealer: 3, score: [0, 0], hang: 0, rows: [] }; }
+  function hNew(opts) { return { game: 'h', opts, seats: [0, 1, 2, 3], dealer: Math.floor(Math.random() * 4), score: [0, 0], hang: 0, rows: [] }; }
   function hDeal(st) {
     const deck = shuffle(hDeck(), DEAL_RNG);
     st.hands = {}; st.talon = {};
@@ -387,7 +387,7 @@ const Engine = (() => {
   function tNew(opts) {
     // local rules (opts): akuze, longNap, nameMiss, thirdsToLast, signals, clockwise
     const seats = opts.players === 2 ? [0, 2] : opts.clockwise ? [0, 3, 2, 1] : [0, 1, 2, 3];
-    return { game: 't', opts, seats, teams: 2, dealer: seats[seats.length - 1], score: [0, 0], rows: [] };
+    return { game: 't', opts, seats, teams: 2, dealer: seats[Math.floor(Math.random() * seats.length)], score: [0, 0], rows: [] };
   }
   const T_SEQ = ['3', '2', 'A', 'K', 'C', 'F', '7', '6', '5', '4'];
   function tFindAkuze(hand, opts = {}) {

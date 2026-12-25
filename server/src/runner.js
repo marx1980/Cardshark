@@ -315,7 +315,7 @@ class Runner {
           }
           if ((a.action === 'catch' || a.catch) && catchTargetView.includes(a.target)) {
             const target = this.io.isHuman(p) ? absSeat(a.target, p, st.n) : a.target;
-            Unico.catchUno(st, target); this.emit({ k: 'catch', seat: target, by: p }); continue;
+            try { Unico.catchUno(st, target); this.emit({ k: 'catch', seat: target, by: p }); } catch (_) { /* no longer down to one uncalled card */ } continue;
           }
           let played = false;
           if ((a.action === 'draw' || a.draw) && !st.pending) {
@@ -324,7 +324,7 @@ class Runner {
               const next = await this.getAction(p, { kind: 'unicoDrawn', legal: [d.playable.id], card: d.playable.id }, () => UnicoAI.playDrawn(st, p, d.playable, this.io.level(p)));
               if (next.action === 'play' && next.card === d.playable.id) {
                 const sevenTarget = this.io.isHuman(p) && Number.isInteger(next.sevenTarget) ? absSeat(next.sevenTarget, p, st.n) : next.sevenTarget;
-                try { Unico.play(st, p, d.playable.id, next.color || Unico.bestColor(st, p), sevenTarget); played = true; if (next.uno) Unico.callUno(st, p); }
+                try { Unico.playChecked(st, p, d.playable.id, next.color || Unico.bestColor(st, p, d.playable), sevenTarget); played = true; if (next.uno) Unico.callUno(st, p); }
                 catch (_) { Unico.passAfterDraw(st, p); }
               } else Unico.passAfterDraw(st, p);
             }
@@ -333,11 +333,11 @@ class Runner {
           } else {
             const id = a.card;
             const sevenTarget = this.io.isHuman(p) && Number.isInteger(a.sevenTarget) ? absSeat(a.sevenTarget, p, st.n) : a.sevenTarget;
-            try { Unico.play(st, p, id, a.color, sevenTarget); played = true; }
+            try { Unico.playChecked(st, p, id, a.color, sevenTarget); played = true; }
             catch (_) {
               // an illegal card from a player is refused and the turn is asked again
               if (this.fromHuman) { this.io.send(p, { t: 'reject', rule: 'bad' }); continue; }
-              const b = Unico.bot(st, p);
+              const b = UnicoAI.move(st, p, this.io.level(p));
               if (b.action === 'draw') { const d = Unico.drawTurn(st, p); if (d.playable) Unico.passAfterDraw(st, p); }
               else { Unico.play(st, p, b.card, b.color, b.sevenTarget); played = true; }
               if (b.uno) Unico.callUno(st, p);
@@ -383,7 +383,7 @@ class Runner {
       let answer = null;
       if (this.io.isHuman(seat)) {
         if (this.io.askQuick) answer = await this.io.askQuick(seat, { kind: 'unicoJump', legal: legal.map(c => c.id), sevenTargets: targetView }, 700);
-      } else if (Math.random() < ({ novice: 0.2, average: 0.5, pro: 0.85, cardshark: 1 }[this.io.level(seat)] || 0.5)) {
+      } else if (UnicoAI.jumps(this.io.level(seat))) {
         const seven = legal.some(c => Unico.face(st, c).k === 'n' && Unico.face(st, c).n === 7) && st.hands[seat].length > 1;
         answer = { card: legal[0].id, sevenTarget: seven ? targets.sort((a, b) => st.hands[a].length - st.hands[b].length)[0] : undefined };
       }
@@ -392,7 +392,7 @@ class Runner {
       if (this.io.isHuman(seat) && Number.isInteger(answer.sevenTarget)) answer = { ...answer, sevenTarget: absSeat(answer.sevenTarget, seat, st.n) };
       if (seven && !targets.includes(answer.sevenTarget)) continue;
       st.turn = seat;
-      try { Unico.play(st, seat, answer.card, null, answer.sevenTarget); } catch (_) { continue; }
+      try { Unico.playChecked(st, seat, answer.card, null, answer.sevenTarget); } catch (_) { st.turn = current; continue; }
       if (answer.uno || (!this.io.isHuman(seat) && st.hands[seat].length === 1)) Unico.callUno(st, seat);
       this.emit({ k: 'jump', seat, card: answer.card });
       return this.unicoJumpWindow(st);

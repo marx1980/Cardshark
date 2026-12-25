@@ -10,20 +10,22 @@ import snapsMod from './snaps.js';
 import pileMod from './pile.js';
 
 const LEVELS = ['novice', 'average', 'pro', 'cardshark'];
-// strength of each level per game (Elo, from 1,000-match simulations); new players start at Average
+// strength of each level per game (Elo). Average keeps the rating new players start at; the steps to Novice, Pro and
+// Cardshark come from bot-vs-bot matches (v140: one seat or pair a level up against the rest, 600 to 20,000 matches a pairing,
+// win share turned into a rating gap with the same formula the ratings use below; steps capped at 400)
 const TIER = {
-  b: { novice: 1000, average: 1134, pro: 1228, cardshark: 1314 },
-  t: { novice: 1000, average: 1144, pro: 1237, cardshark: 1389 },
-  h: { novice: 1000, average: 1109, pro: 1255, cardshark: 1345 },
-  p: { novice: 1000, average: 1080, pro: 1180, cardshark: 1260 },
-  r: { novice: 1000, average: 1080, pro: 1180, cardshark: 1260 },
-  g: { novice: 1000, average: 1080, pro: 1180, cardshark: 1260 },   // Gin (game r, variant gin): rated on its own
-  l: { novice: 1000, average: 1080, pro: 1180, cardshark: 1260 },
-  a: { novice: 1000, average: 1200, pro: 1330, cardshark: 1380 },
-  c: { novice: 1000, average: 1250, pro: 1450, cardshark: 1560 },
-  f: { novice: 1000, average: 1100, pro: 1200, cardshark: 1280 },
-  i: { novice: 1000, average: 1100, pro: 1200, cardshark: 1280 },
-  n: { novice: 1000, average: 1200, pro: 1400, cardshark: 1460 },
+  b: { novice: 1005, average: 1134, pro: 1250, cardshark: 1335 },
+  t: { novice: 995, average: 1144, pro: 1405, cardshark: 1540 },
+  h: { novice: 1010, average: 1109, pro: 1260, cardshark: 1325 },
+  p: { novice: 690, average: 1080, pro: 1155, cardshark: 1240 },
+  r: { novice: 680, average: 1080, pro: 1150, cardshark: 1235 },
+  g: { novice: 845, average: 1080, pro: 1115, cardshark: 1145 },   // Gin (game r, variant gin): rated on its own
+  l: { novice: 890, average: 1080, pro: 1130, cardshark: 1175 },
+  a: { novice: 800, average: 1200, pro: 1345, cardshark: 1410 },
+  c: { novice: 850, average: 1250, pro: 1650, cardshark: 1720 },
+  f: { novice: 995, average: 1100, pro: 1190, cardshark: 1320 },
+  i: { novice: 1010, average: 1100, pro: 1140, cardshark: 1175 },
+  n: { novice: 960, average: 1200, pro: 1600, cardshark: 1650 },
   w: { novice: 1000, average: 1000, pro: 1000, cardshark: 1000 },   // War is all luck: not rated
   j: { novice: 1000, average: 1150, pro: 1300, cardshark: 1420 },
 };
@@ -182,8 +184,11 @@ export class Registry {
       const teamR = b.teams.map(team => team.reduce((x, s) => x + (s.pid ? recs[s.pid].r[g] : s.r), 0) / team.length);
       const changes = {};
       if (b.teams.length > 2) {
+        // each player's chance to be the one winner: 10^(r/400) shared out over the table (equal players get 1/n each);
+        // up to v139 it averaged two-player chances, which put an equal player at 1/2 and drained everyone's rating
+        const pow = teamR.map(r => Math.pow(10, r / 400)), sum = pow.reduce((x, y) => x + y, 0);
         b.teams.forEach((team, i) => {
-          const exp = teamR.reduce((x, r, j) => j === i ? x : x + 1 / (1 + Math.pow(10, (r - teamR[i]) / 400)), 0) / (teamR.length - 1);
+          const exp = pow[i] / sum;
           const score = b.winner === i ? 1 : 0;
           for (const s of team) if (s.pid) {
             const rec = recs[s.pid], d = Math.round(K * (score - exp));
