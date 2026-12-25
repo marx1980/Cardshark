@@ -542,6 +542,10 @@ table.pis{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;
 .ubar{display:flex;align-items:center;gap:8px;padding:8px 8px 4px;flex:none}
 .ubar .chip.score{margin:0 auto;gap:6px}
 .ubar .chip small{color:var(--muted);font-size:12px}
+.ghintb{color:var(--brass)}.ghintb.gone{display:none}.ghintb.on{background:rgba(214,171,82,.22)}
+.ghintb.busy svg{animation:hintPulse .7s ease-in-out infinite alternate}
+.ghintpill{position:fixed;left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:6px;max-width:90vw;padding:6px 12px;border-radius:16px;background:rgba(20,20,24,.88);color:#fff;font-size:14px;font-weight:600;border:1px solid rgba(214,171,82,.6);pointer-events:none;transition:opacity .4s}
+.ghintpill svg{width:16px;height:16px;flex:none;color:var(--brass)}.ghintpill.fade{opacity:0}
 .utable{position:relative;flex:1;min-height:0;display:flex}
 .utable .ucenter{flex:1}
 .uopps{position:absolute;inset:0;z-index:2;pointer-events:none;--sw:min(24vw,96px)}
@@ -3126,7 +3130,7 @@ const UnoUI = (() => {
     build(); root.dataset.n = st.n;
     token++; run(token).catch(e => { if (!(e instanceof Abort)) console.error(e); });
   }
-  function leave() { stopVoice(); token++; wait = null; jumpWait = null; catchState = null; colorWait = null; st = null; root.hidden = true; api.showHome(); }
+  function leave() { api.hint.off(); stopVoice(); token++; wait = null; jumpWait = null; catchState = null; colorWait = null; st = null; root.hidden = true; api.showHome(); }
   function build() {
     root.innerHTML = `<header class="ubar">
       <button class="ib" id="uHome" aria-label="${api.L().sol.home}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -3325,13 +3329,29 @@ const UnoUI = (() => {
   const takeMs = () => (+api.S.takeover || 0) * 1000;
   const waitHuman = extra => new Promise(res => {
     let timer = 0;
-    const done = v => { clearTimeout(timer); res(v); };
-    wait = { res: done, ...extra }; render();
+    const done = v => { clearTimeout(timer); api.hint.off(); res(v); };
+    wait = { res: done, ...extra }; render(); hintColor = null;
+    api.hint.offer(root, { compute: hintMove, show: hintShow });
     if (takeMs()) timer = setTimeout(() => { if (wait && wait.res === done) { wait = null; done({ idle: true }); } }, takeMs());
   });
+  let hintColor = null;   // the colour the hint chose with a wild card, offered again when the colour is asked
+  // hint: what the Cardshark player would do in my seat, worked out on a copy (the bot notes a 7-0 swap target in the state)
+  function hintMove() {
+    const c = JSON.parse(JSON.stringify(st));
+    if (wait && wait.drawn) return U.botPlayDrawn(c, 0, wait.drawn, 'cardshark') ? { card: wait.drawn.id } : { pass: true };
+    const ch = U.botMove(c, 0, 'cardshark');
+    hintColor = ch && ch.color;
+    return ch ? { card: ch.card.id, color: U.isWild(U.face(c, ch.card)) ? ch.color : null } : { draw: true };
+  }
+  function hintShow(a) {
+    if (a.pick) return { sel: [`#uAct [data-c="${a.pick}"]`] };
+    if (a.pass) return { sel: ['#uAct [data-a="pass"]'] };
+    if (a.draw) return { sel: ['#uDraw'] };
+    return { sel: [`#uHand .ucard[data-id="${a.card}"]`, a.color ? `#uAct [data-c="${a.color}"]` : ''], text: a.color ? T().cols[a.color] : '' };
+  }
   // the colour for a wild card is picked just above the hand, so the hand stays in view
   let colorWait = null;
-  function askColor() { return new Promise(res => { let timer = 0; colorWait = v => { clearTimeout(timer); res(v); }; renderAct(); if (takeMs()) timer = setTimeout(() => { if (colorWait) { colorWait = null; renderAct(); res(U.bestColor(st, 0)); } }, takeMs()); }); }
+  function askColor() { return new Promise(res => { let timer = 0; colorWait = v => { clearTimeout(timer); api.hint.off(); res(v); }; renderAct(); api.hint.offer(root, { compute: () => ({ pick: hintColor || U.bestColor(JSON.parse(JSON.stringify(st)), 0) }), show: hintShow }); if (takeMs()) timer = setTimeout(() => { if (colorWait) { colorWait = null; api.hint.off(); renderAct(); res(U.bestColor(st, 0)); } }, takeMs()); }); }
   // a question on a sheet; past the takeover time a bot answers it for you, as it does for your turn
   function askSheet(html, bind, auto) {
     return new Promise(res => {
@@ -4112,7 +4132,7 @@ const PokerUI = (() => {
     build();
     token++; run(token, st.street !== 'show').catch(e => { if (!(e instanceof Abort)) console.error(e); });
   }
-  function leave() { token++; wait = null; st = null; root.hidden = true; api.showHome(); }
+  function leave() { api.hint.off(); token++; wait = null; st = null; root.hidden = true; api.showHome(); }
   // seat spots around the table for 1..5 opponents (left %, top %), clockwise from my left
   const SPOTS = {
     1: [[50, 4]],
@@ -4259,11 +4279,28 @@ const PokerUI = (() => {
   const waitHuman = extra => new Promise(res => {
     // idle past the takeover time: a bot plays this seat's move
     let timer = 0;
-    const done = v => { clearTimeout(timer); res(v); };
+    const done = v => { clearTimeout(timer); api.hint.off(); res(v); };
     wait = { res: done, ...extra }; render();
+    api.hint.offer(root, { compute: () => hintMove(!!extra.draw), show: hintShow });
     const tk = (+api.S.takeover || 0) * 1000;
     if (tk) timer = setTimeout(() => { if (!wait || wait.res !== done) return; wait = null; const lv = levels[1] || 'average'; done(extra.draw ? { discard: A.discards(st, 0, lv) } : A.decide(st, 0, lv, model)); }, tk);
   });
+
+  // hint: the Cardshark player's move from my seat, worked out on copies (it sees only my cards and the table)
+  const copy = x => JSON.parse(JSON.stringify(x));
+  function hintMove(draw) { return draw ? { discard: A.discards(copy(st), 0, 'cardshark') } : A.decide(copy(st), 0, 'cardshark', copy(model)); }
+  function hintShow(a) {
+    const t = T();
+    if (a.discard) return { sel: ['#pAct [data-a="draw"]'], text: a.discard.length ? t.drawN(a.discard.length) : t.pat, apply: () => { if (wait && wait.sel) { wait.sel = new Set(a.discard); render(); } } };
+    const o = P.options(st, 0);
+    if (a.a === 'raise') {
+      const all = a.to >= o.maxTo;
+      return { sel: ['#pAct [data-a="raise"]'], text: all ? t.allin : `${st.currentBet ? t.raiseTo : t.bet} ${fmt(a.to)}`,
+        apply: () => { if (wait) { wait.raise = true; wait.raiseTo = Math.max(o.minTo, Math.min(o.maxTo, a.to)); renderAct(); } } };
+    }
+    if ((a.a === 'call' || a.a === 'fold') && o.check) a = { a: 'check' };
+    return { sel: [`#pAct [data-a="${a.a}"]`] };
+  }
 
   // ---------------------------------------------------------------- the game
   async function run(my, cont) {
@@ -4861,7 +4898,7 @@ const RemiUI = (() => {
     st = JSON.parse(sv.st); levels = sv.levels; names = sv.names;
     build(); token++; run(token, st.winner === null && st.hands).catch(e => { if (!(e instanceof Abort)) console.error(e); });
   }
-  function leave() { token++; wait = null; st = null; sel.clear(); root.hidden = true; api.showHome(); }
+  function leave() { api.hint.off(); token++; wait = null; st = null; sel.clear(); root.hidden = true; api.showHome(); }
 
   // ---------------------------------------------------------------- layout
   function build() {
@@ -4976,7 +5013,32 @@ const RemiUI = (() => {
   // ---------------------------------------------------------------- your moves
   function say(rule) { api.toast(T().err[rule] || T().err.bad); }
   function shake(el) { if (el) el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], { duration: 220 }); }
+  // hint: the next step of the Cardshark player's turn from my seat (draw, then each meld, lay-off and the discard), worked
+  // out on a copy; the cards are selected for me and the button or meld to tap is lit. Offered again after every step.
+  const offerHint = () => api.hint.offer(root, { compute: hintMove, show: hintShow });
+  function hintMove() {
+    const c = JSON.parse(JSON.stringify(st));
+    if (c.phase === 'draw') return { a: A.chooseDraw(c, 0, 'cardshark') === 'discard' ? 'take' : 'stock' };
+    const plan = A.planTurn(c, 0, 'cardshark', true);
+    if (!plan || !plan.length) return st.mustUse && !st.staged.length ? { a: 'untake' } : null;
+    const x = plan[0];
+    return x.a === 'stage' ? { ...x, a: 'meld' } : x;
+  }
+  function hintShow(x) {
+    const pick = ids => () => { sel.clear(); ids.forEach(id => sel.add(id)); render(); };
+    if (x.a === 'stock') return { sel: ['#rStock'] };
+    if (x.a === 'take') return { sel: ['#rDisc'] };
+    if (x.a === 'open' || x.a === 'untake') return { sel: [`#rAct [data-a="${x.a}"]`] };
+    if (x.a === 'meld') return { sel: ['#rAct [data-a="meld"]'], apply: pick(x.ids) };
+    if (x.a === 'layoff' || x.a === 'swap') return { sel: [`#rTable .rmeld[data-m="${x.meld}"]`], apply: pick([x.id]) };
+    if (x.a === 'discard') return { sel: ['#rAct [data-a="discard"]', '#rDisc'], apply: pick([x.id]) };
+    return null;
+  }
   function human(m) {
+    humanStep(m);
+    if (m.a !== 'sort' && wait && myTurn()) offerHint();
+  }
+  function humanStep(m) {
     if (m.a === 'sort') { sortBy = sortBy === 'suit' ? 'rank' : 'suit'; render(); return; }
     if (!myTurn()) return;
     try {
@@ -5042,8 +5104,8 @@ const RemiUI = (() => {
           const r = await new Promise(res => {
             let timer = 0;
             const arm = () => { clearTimeout(timer); if (tk) timer = setTimeout(() => { if (wait && wait.res === done) { wait = null; done({ idle: true }); } }, tk); };
-            const done = v => { clearTimeout(timer); root.removeEventListener('pointerdown', arm, true); res(v); };
-            wait = { res: done }; render(); arm(); root.addEventListener('pointerdown', arm, true);
+            const done = v => { clearTimeout(timer); api.hint.off(); root.removeEventListener('pointerdown', arm, true); res(v); };
+            wait = { res: done }; render(); arm(); root.addEventListener('pointerdown', arm, true); offerHint();
           });
           check(my); lastMeld = null; flash = null;
           if (r && r.idle) { sel.clear(); while (st.staged && st.staged.length) R.unstage(st, 0, st.staged.length - 1); levels[0] = levels[1]; await botTurn(0, my); }
@@ -5403,6 +5465,7 @@ const TablicUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, selC = null, selT = new Set(), chain = Promise.resolve(),
     tok = 0, levels = [], offNames = [], ctx = null, away = false, myReq = false, idleTimer = 0, nextRes = null, lastEnd = null;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Tablić', players: 'Igrači', target: 'Do', we: 'Mi', they: 'Oni', you: 'Ti', partner: 'Partner', stock: 'Špil', pile: 'Hrpa', take: 'Uzmi', lay: 'Ostavi', clear: 'Poništi',
       yourTurn: 'Tvoj potez', thinking: n => `${n} igra…`, tabla: 'TABLA!', round: 'Runda', cards: 'Karte', pts: 'Bodovi', most: 'Najviše', tablas: 'Table', total: 'Ukupno', next: 'Dalje',
@@ -5442,6 +5505,7 @@ const TablicUI = (() => {
     $('#tbAct').onclick = e => { const b = e.target.closest('button'); if (b) act(b.dataset.a); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); away = false; const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) { ctx.leave(); } else api.showHome();
@@ -5466,6 +5530,12 @@ const TablicUI = (() => {
     if (mode === 'net') ctx.send({ a: 'move', card: mv.card, take: mv.take });
     else if (askRes) { const r = askRes; askRes = null; r(mv); }
     render();
+  }
+
+  // hint: the card and the cards it takes, selected for me (the selection shows them; a glow would invite a tap that undoes it); I still press Take or Lay down
+  function hintShow(a) {
+    return { sel: [...a.take.map(id => `#tbTable [data-id="${id}"]`), `#tbAct [data-a="${a.take.length ? 'take' : 'lay'}"]`],
+      apply: () => { selC = a.card; selT = new Set(a.take); render(); } };
   }
 
   // ---------------------------------------------------------------- drawing
@@ -5616,7 +5686,7 @@ const TablicUI = (() => {
     const h = {
       opts, saved, st: null, turn: null, fromHuman: false,
       io: {
-        sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().bad); },
+        sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().bad); },
         waitNext: () => new Promise(res => { nextRes = res; })
       },
       emit(ev) { const v = T.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; const t_ = tok; enqueue(() => handle(ev, v)); },
@@ -5628,9 +5698,11 @@ const TablicUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = true; selC = null; selT.clear(); render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = false; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();
@@ -6197,6 +6269,7 @@ const BridgeUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, chain = Promise.resolve(), tok = 0, levels = [], offNames = [], ctx = null,
     myReq = null, idleTimer = 0, nextRes = null, lastEnd = null, selLevel = 0, shownTrick = null;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Bridž', we: 'Mi', they: 'Oni', you: 'Ti', partner: 'Partner', pass: 'Pas', x: 'Kontra', xx: 'Rekontra', dummy: 'Dummy', decl: 'Igrač', contract: 'Ugovor', vul: 'Zona', games: 'Igre', above: 'Iznad', below: 'Ispod', total: 'Ukupno',
       yourBid: 'Tvoja licitacija', yourTurn: 'Tvoj potez', bidding: n => `${n} licitira…`, playing: n => `${n} igra…`, dummyTurn: 'Igraš iz dummyja', next: 'Dalje', won: 'Pobjeda!', lost: 'Poraz', again: 'Nova igra', home: 'Početna',
@@ -6239,6 +6312,7 @@ const BridgeUI = (() => {
     $('#brBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) ctx.leave(); else api.showHome();
@@ -6270,6 +6344,14 @@ const BridgeUI = (() => {
     if (mode === 'net') ctx.send({ a: 'move', ...mv });
     else if (askRes) { const r = askRes; askRes = null; r(mv); }
     render();
+  }
+
+  // hint: a call (the level picked for me, the denomination lit up) or a card from my hand or the dummy
+  function hintShow(a) {
+    if (a.card) return { sel: [`#brHand [data-id="${a.card}"]`, `#brDummy [data-id="${a.card}"]`] };
+    const c = a.call; if (!c) return null;
+    if (c.t === 'bid') return { sel: [`#brBox [data-a="den"][data-v="${c.den}"]`], text: callH(c), apply: () => { selLevel = c.level; render(); } };
+    return { sel: [`#brBox [data-a="${c.t}"]`], text: callH(c) };
   }
 
   // ---------------------------------------------------------------- drawing
@@ -6457,7 +6539,7 @@ const BridgeUI = (() => {
   function makeHost(saved) {
     const h = {
       opts: {}, saved, st: null, turn: null, fromHuman: false,
-      io: { sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
+      io: { sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
       emit(ev) { const v = B.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; enqueue(() => handle(ev, v)); },
       checkpoint: async at => ckpt(at),
       async getAction(seat, req, bot) {
@@ -6467,9 +6549,11 @@ const BridgeUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = req; selLevel = 0; render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = null; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();
@@ -6812,6 +6896,7 @@ const GinUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, selC = null, chain = Promise.resolve(),
     tok = 0, levels = [], offNames = [], ctx = null, away = false, myReq = false, idleTimer = 0, nextRes = null, lastEnd = null;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Gin Rummy', target: 'Do', you: 'Ti', stock: 'Špil', take: 'Uzmi', pass: 'Pas', discard: 'Baci', knock: 'Kucaj', gin: 'Gin', big: 'Veliki gin', dead: 'Višak',
       yourTurn: 'Tvoj potez', thinking: n => `${n} igra…`, hand: n => `Ruka ${n}`, under: 'Undercut', void: 'Neriješeno', won: 'Pobjeda!', lost: 'Poraz', next: 'Dalje',
@@ -6851,6 +6936,7 @@ const GinUI = (() => {
     $('#gnAct').onclick = e => { const b = e.target.closest('button'); if (b) act(b.dataset.a); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); away = false; const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) { ctx.leave(); } else api.showHome();
@@ -6876,6 +6962,14 @@ const GinUI = (() => {
     if (mode === 'net') ctx.send({ a: 'move', act: mv.act, id: mv.id });
     else if (askRes) { const r = askRes; askRes = null; r(mv); }
     render();
+  }
+
+  // hint: which pile to draw from, take or pass the first card, or which card to discard (selected for me) and whether to knock
+  function hintShow(a) {
+    if (phase() === 'draw') return { sel: [a.act === 'take' ? '#gnDisc' : '#gnStock'] };
+    if (a.act === 'take' || a.act === 'pass' || a.act === 'big') return { sel: [`#gnAct [data-a="${a.act}"]`] };
+    if (!a.id) return null;
+    return { sel: [`#gnAct [data-a="${a.act}"]`], apply: () => { selC = a.id; render(); } };
   }
 
   // ---------------------------------------------------------------- drawing
@@ -7027,7 +7121,7 @@ const GinUI = (() => {
     const h = {
       opts, saved, st: null, turn: null, fromHuman: false,
       io: {
-        sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast((tx().err[m.rule] || tx().err.bad)); },
+        sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast((tx().err[m.rule] || tx().err.bad)); },
         waitNext: () => new Promise(res => { nextRes = res; })
       },
       emit(ev) { const v = G.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; enqueue(() => handle(ev, v)); },
@@ -7039,9 +7133,11 @@ const GinUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = true; selC = null; cur = G.view(h.st, 0); cur.turn = 0; render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = false; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();
@@ -8125,6 +8221,7 @@ const PrefUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, chain = Promise.resolve(), tok = 0, levels = [], offNames = [], ctx = null,
     myReq = null, idleTimer = 0, nextRes = null, lastEnd = null, selLevel = 0, selD = new Set(), shownTrick = null, selHand = false;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Preferans', deals: 'Dijeljenja', poolEnd: 'Kraj igre', endTwo: 'Dvije pule', endThree: 'Sve tri pule', poolCap: 'Ograničenje pule', capOn: 'Do cilja', capOff: 'Bez ograničenja', scoring: 'Bodovanje', simple: 'Jednostavno', poolMt: 'Pula i gora', poolTo: 'Pula', pl: 'Pula', mt: 'Gora', dealN: n => `Igra ${n}`, you: 'Ti', pass: 'Pas', whist: 'Vist', misere: 'Misère', raspasy: 'Raspasy', decl: 'Igrač', deal: (n, m) => `Igra ${n}/${m}`, yourBid: 'Tvoja licitacija',
       yourTurn: 'Tvoj potez', bidding: n => `${n} licitira…`, playing: n => `${n} igra…`, discard: 'Odbaci 2 karte', declare: 'Ugovor', whistQ: 'Vist?', waitingFor: n => `${n} odlučuje…`,
@@ -8195,6 +8292,7 @@ const PrefUI = (() => {
     $('#prBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) ctx.leave(); else api.showHome();
@@ -8235,6 +8333,26 @@ const PrefUI = (() => {
     submit({ act: 'play', card: id });
   }
   const trumpNow = () => cur.raspasy ? null : (cur.contract === null || cur.contract === undefined ? null : P.trumpFor(cur.opts, cur.contract));
+  // hint: the bid, defence, discards (selected for me) or card that the Cardshark player would choose here
+  function hintShow(a) {
+    const k = myReq && myReq.kind, B = '#prBox ';
+    if (a.act === 'play') return { sel: [`#prHand [data-id="${a.card}"]`] };
+    if (a.act === 'discard') return { sel: [B + '[data-a="confirm"]'], apply: () => { selD = new Set(a.ids); render(); } };
+    if (gen() && k !== 'talon') {
+      if (a.act === 'bid' || a.act === 'declare') {
+        const b = BL()[a.idx], hand = !!b.hand && a.act === 'bid';
+        return { sel: [`${B}[data-a="${a.act === 'bid' ? 'gbid' : 'gdecl'}"][data-v="${a.idx}"]`, ], text: bidHG(b), apply: () => { if (a.act === 'bid') { selHand = hand; render(); } } };
+      }
+      if (a.act === 'same' || (a.act === 'pass' && k === 'bid')) return { sel: [`${B}[data-a="${a.act}"]`] };
+      return { sel: [`${B}[data-a="act"][data-v="${a.act}"]`] };
+    }
+    if (a.act === 'bid' || a.act === 'declare') {
+      const b = P.BIDS[a.idx];
+      if (b.mis) return { sel: [B + '[data-a="mis"]'], text: tx().misere };
+      return { sel: [`${B}[data-a="den"][data-v="${b.suit}"]`], text: bidH(a.idx), apply: () => { selLevel = b.level; render(); } };
+    }
+    return { sel: [`${B}[data-a="${a.act}"]`] };
+  }
   function submit(mv) {
     myReq = null; selLevel = 0; selHand = false; selD = new Set(); clearTimeout(idleTimer);
     if (mode === 'net') ctx.send({ a: 'move', ...mv });
@@ -8435,7 +8553,7 @@ const PrefUI = (() => {
   function makeHost(opts, saved) {
     const h = {
       opts, saved, st: null, turn: null, fromHuman: false,
-      io: { sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
+      io: { sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
       emit(ev) { const v = P.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; enqueue(() => handle(ev, v)); },
       checkpoint: async at => ckpt(at),
       async getAction(seat, req, bot) {
@@ -8445,9 +8563,11 @@ const PrefUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = req; selLevel = 0; selD = new Set(); cur = P.view(h.st, 0); cur.turn = 0; render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = null; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();
@@ -9076,6 +9196,7 @@ const UltiUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, chain = Promise.resolve(), tok = 0, levels = [], offNames = [], ctx = null,
     myReq = null, idleTimer = 0, nextRes = null, lastEnd = null, selD = new Set(), selK = new Set(), selB = {}, shownTrick = null, peek = false;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Ulti', you: 'Ti', pass: 'Pas', take: 'Uzmi talon', bid: 'Licitiraj', deal: (n, m) => `Igra ${n}/${m}`, yourTurn: 'Tvoj potez', bidding: n => `${n} licitira…`, playing: n => `${n} igra…`, waitingFor: n => `${n} odlučuje…`,
       pickDis: 'Odaberi 2 karte za odbaciti i licitaciju', takeQ: 'Uzmi talon ili pas?', declareT: 'Odaberi adut', kontraQ: 'Kontra?', next: 'Dalje', won: 'Pobjeda!', lost: 'Poraz', again: 'Nova igra', home: 'Početna',
@@ -9141,6 +9262,7 @@ const UltiUI = (() => {
     $('#ulBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) ctx.leave(); else api.showHome();
@@ -9157,6 +9279,19 @@ const UltiUI = (() => {
     s.nt = undefined; s[k] = !s[k];
     if (s[k] && k === 'F') s.T = false; if (s[k] && k === 'T') s.F = false;
     if (s[k] && k === 'D') s.A = false; if (s[k] && k === 'A') s.D = false;
+  }
+  // hint: take the talon or pass, the bid with its two discards (set up for me), the trump, which games to double, or the card
+  function hintShow(a) {
+    const B = '#ulBox ';
+    if (a.act === 'play') return { sel: [`#ulHand [data-id="${a.card}"]`] };
+    if (a.act === 'declare') return { sel: [`${B}[data-a="trump"][data-v="${a.trump}"]`] };
+    if (a.act === 'kontra') return { sel: [B + '[data-a="kontra"]'], apply: () => { selK = new Set(a.comps); render(); } };
+    if (a.act === 'bid') {
+      const b = U.bidsFor(cur.opts).by[a.id]; if (!b) return null;
+      const sb = b.nt ? { nt: b.comps[0], open: b.open } : { red: b.red, open: b.open, F: b.comps.includes('F'), T: b.comps.includes('T'), U: b.comps.includes('U'), A: b.comps.includes('A'), D: b.comps.includes('D') };
+      return { sel: [B + '[data-a="bid"]'], apply: () => { selB = sb; selD = new Set(a.discard); render(); } };
+    }
+    return { sel: [`${B}[data-a="${a.act}"]`] };
   }
   function boxTap(b) {
     if (!myReq) return;
@@ -9375,7 +9510,7 @@ const UltiUI = (() => {
   function makeHost(opts, saved) {
     const h = {
       opts, saved, st: null, turn: null, fromHuman: false,
-      io: { sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
+      io: { sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
       emit(ev) { const v = U.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; enqueue(() => handle(ev, v)); },
       checkpoint: async at => ckpt(at),
       async getAction(seat, req, bot) {
@@ -9385,9 +9520,11 @@ const UltiUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = req; selD = new Set(); selK = new Set(); cur = U.view(h.st, 0); cur.turn = 0; render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = null; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();
@@ -9781,6 +9918,7 @@ const SnapsUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, chain = Promise.resolve(), tok = 0, levels = [], offNames = [], ctx = null,
     myReq = null, idleTimer = 0, nextRes = null, shownTrick = null;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Šnaps', you: 'Ti', swap: 'Zamijeni aduta', close: 'Zatvori', claim: '66!', closed: 'Zatvoreno', yourTurn: 'Tvoj potez', playing: n => `${n} igra…`,
       next: 'Dalje', won: 'Pobjeda!', lost: 'Poraz', again: 'Nova igra', home: 'Početna', tricks: 'Štihovi', points: 'Bodovi', games: 'Igre', total: 'Ukupno', deal: n => `Dijeljenje ${n}`,
@@ -9831,6 +9969,7 @@ const SnapsUI = (() => {
     $('#snBox').onclick = e => { const b = e.target.closest('button'); if (b && myReq) submit({ act: b.dataset.a }); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) ctx.leave(); else api.showHome();
@@ -9851,6 +9990,11 @@ const SnapsUI = (() => {
     if (!myReq || !cur) return;
     if (!legalIds(cur).includes(id)) { api.toast(tx().err.follow); return; }
     submit({ act: 'play', card: id });
+  }
+  // hint: the card to play, or swap the trump jack, close the stock or claim 66
+  function hintShow(a) {
+    if (a.act === 'play') return { sel: [`#snHand [data-id="${a.card}"]`] };
+    return { sel: [`#snBox [data-a="${a.act}"]`] };
   }
   function submit(mv) {
     myReq = null; clearTimeout(idleTimer);
@@ -10007,7 +10151,7 @@ const SnapsUI = (() => {
   function makeHost(opts, saved) {
     const h = {
       opts, saved, st: null, turn: null, fromHuman: false,
-      io: { sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().err.bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
+      io: { sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().err.bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
       emit(ev) { const v = N.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; enqueue(() => handle(ev, v)); },
       checkpoint: async at => ckpt(at),
       async getAction(seat, req, bot) {
@@ -10017,9 +10161,11 @@ const SnapsUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = req; cur = N.view(h.st, 0); cur.turn = 0; render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = null; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();
@@ -11961,7 +12107,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v140</p>
+    <p class="muted credit">v141</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
@@ -13912,17 +14058,85 @@ async function askHuman(req) {
   for (const i of ids) { const e = document.getElementById(i); if (e) mo.observe(e, { attributes: true, attributeFilter: ['hidden'] }); }
   sync();
 }
+// ---------------------------------------------------------------- hints for the games on their own screens
+// A game offers a hint while it waits for my move (offline only): compute() asks the Cardshark-level bot what it would do
+// from my seat (it sees only what I see), show(move) says which buttons and cards to light up, the words to show and,
+// where a move takes several taps, sets up the selection. Marks are CSS rules on selectors, so they survive re-drawing.
+const HintKit = (() => {
+  const BULB = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>';
+  let cur = null, styleEl = null, pillT = 0;
+  const btnOf = root => root && root.querySelector('.ghintb');
+  function ensureBtn(root) {
+    let b = btnOf(root); if (b) return b;
+    const bar = root.querySelector('.ubar'); if (!bar) return null;
+    b = document.createElement('button'); b.className = 'ib ghintb'; b.innerHTML = BULB; b.setAttribute('aria-label', L().sol.hint);
+    b.onclick = e => { e.stopPropagation(); tap(); };
+    const ibs = [...bar.querySelectorAll(':scope > .ib')], chip = bar.querySelector(':scope > .chip');
+    const after = ibs.find(x => chip && (chip.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING));
+    after ? bar.insertBefore(b, after) : bar.appendChild(b);
+    return b;
+  }
+  function unmark() {
+    if (styleEl) { styleEl.remove(); styleEl = null; }
+    clearTimeout(pillT); document.querySelectorAll('.ghintpill').forEach(x => x.remove());
+    if (cur) cur.marked = false;
+    const b = cur && btnOf(cur.root); if (b) b.classList.remove('on');
+  }
+  function off() {
+    if (!cur) return;
+    unmark();
+    const b = btnOf(cur.root); if (b) { b.classList.add('gone'); b.classList.remove('busy'); }
+    cur = null;
+  }
+  // root: the game's screen; o = { compute: () => move or null, show: move => ({ sel: [selectors in root], text, apply }) }
+  function offer(root, o) {
+    off();
+    if (!root) return;
+    const b = ensureBtn(root); if (!b) return;
+    cur = { root, ...o, res: undefined, marked: false };
+    b.classList.remove('gone', 'busy', 'on');
+  }
+  function tap() {
+    const c = cur; if (!c) return;
+    const b = btnOf(c.root); if (!b || b.classList.contains('busy')) return;
+    if (c.marked) { unmark(); return; }
+    b.classList.add('busy');
+    setTimeout(() => {
+      if (cur !== c) return;
+      if (c.res === undefined) { try { c.res = c.compute() || null; } catch (e) { console.error(e); c.res = null; } }
+      b.classList.remove('busy');
+      if (cur !== c || !c.res) return;
+      let m = null; try { m = c.show(c.res); } catch (e) { console.error(e); }
+      if (!m) return;
+      if (m.apply) { try { m.apply(); } catch (e) { console.error(e); } }
+      if (cur !== c) return;
+      c.marked = true; b.classList.add('on');
+      const id = c.root.id ? '#' + c.root.id : '';
+      const sel = (m.sel || []).filter(Boolean).map(x => `${id} ${x}`);
+      if (sel.length) { styleEl = document.createElement('style'); styleEl.textContent = `${sel.join(',')}{outline:3px solid var(--brass)!important;outline-offset:1px;box-shadow:0 0 12px rgba(214,171,82,.85)!important}`; document.head.appendChild(styleEl); }
+      if (m.text) {
+        const p = document.createElement('div'); p.className = 'ghintpill'; p.innerHTML = BULB + `<span>${m.text}</span>`;
+        const bar = c.root.querySelector('.ubar'), r = bar ? bar.getBoundingClientRect() : { bottom: 8 };
+        p.style.top = r.bottom + 6 + 'px'; document.body.appendChild(p);
+        pillT = setTimeout(() => p.classList.add('fade'), 4500);
+      }
+    }, 40);
+  }
+  // the bot's choice for my seat at the Cardshark level: lv is the host's level switch, read by io.level while it thinks
+  function asCardshark(sw, fn) { sw.on = true; try { return fn(); } finally { sw.on = false; } }
+  return { offer, off, asCardshark, get active() { return !!cur; } };
+})();
 Solitaire.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, showOpts });
-RemiUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
-TablicUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
-PrefUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
-UltiUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
-PileUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
-SnapsUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
-GinUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
-BridgeUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
-PokerUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
-UnoUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts });
+RemiUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
+TablicUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
+PrefUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
+UltiUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
+PileUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
+SnapsUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
+GinUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
+BridgeUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
+PokerUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
+UnoUI.init({ S, save: () => save(), L: () => L(), fx: matchResultFx, openSheet, closeSheet, showHome, toast, botName: n => botName(n), pickBotNames, showRules, showOpts, hint: HintKit });
 $('#defs').innerHTML = Cards.DEFS;
 $('#bHome').onclick = askQuit;
 $('#bLast').onclick = showLastTrick;

@@ -4,6 +4,7 @@ const SnapsUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, chain = Promise.resolve(), tok = 0, levels = [], offNames = [], ctx = null,
     myReq = null, idleTimer = 0, nextRes = null, shownTrick = null;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Šnaps', you: 'Ti', swap: 'Zamijeni aduta', close: 'Zatvori', claim: '66!', closed: 'Zatvoreno', yourTurn: 'Tvoj potez', playing: n => `${n} igra…`,
       next: 'Dalje', won: 'Pobjeda!', lost: 'Poraz', again: 'Nova igra', home: 'Početna', tricks: 'Štihovi', points: 'Bodovi', games: 'Igre', total: 'Ukupno', deal: n => `Dijeljenje ${n}`,
@@ -54,6 +55,7 @@ const SnapsUI = (() => {
     $('#snBox').onclick = e => { const b = e.target.closest('button'); if (b && myReq) submit({ act: b.dataset.a }); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) ctx.leave(); else api.showHome();
@@ -74,6 +76,11 @@ const SnapsUI = (() => {
     if (!myReq || !cur) return;
     if (!legalIds(cur).includes(id)) { api.toast(tx().err.follow); return; }
     submit({ act: 'play', card: id });
+  }
+  // hint: the card to play, or swap the trump jack, close the stock or claim 66
+  function hintShow(a) {
+    if (a.act === 'play') return { sel: [`#snHand [data-id="${a.card}"]`] };
+    return { sel: [`#snBox [data-a="${a.act}"]`] };
   }
   function submit(mv) {
     myReq = null; clearTimeout(idleTimer);
@@ -230,7 +237,7 @@ const SnapsUI = (() => {
   function makeHost(opts, saved) {
     const h = {
       opts, saved, st: null, turn: null, fromHuman: false,
-      io: { sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().err.bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
+      io: { sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().err[m.rule] || tx().err.bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
       emit(ev) { const v = N.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; enqueue(() => handle(ev, v)); },
       checkpoint: async at => ckpt(at),
       async getAction(seat, req, bot) {
@@ -240,9 +247,11 @@ const SnapsUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = req; cur = N.view(h.st, 0); cur.turn = 0; render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = null; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();

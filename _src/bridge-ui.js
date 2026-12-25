@@ -4,6 +4,7 @@ const BridgeUI = (() => {
   let api, root = null, cur = null, mode = null, st = null, askRes = null, chain = Promise.resolve(), tok = 0, levels = [], offNames = [], ctx = null,
     myReq = null, idleTimer = 0, nextRes = null, lastEnd = null, selLevel = 0, shownTrick = null;
   class Abort extends Error {}
+  const hsw = { on: false };   // on while the hint asks the bot for my move: every seat reads as Cardshark level
   const TX = {
     hr: { name: 'Bridž', we: 'Mi', they: 'Oni', you: 'Ti', partner: 'Partner', pass: 'Pas', x: 'Kontra', xx: 'Rekontra', dummy: 'Dummy', decl: 'Igrač', contract: 'Ugovor', vul: 'Zona', games: 'Igre', above: 'Iznad', below: 'Ispod', total: 'Ukupno',
       yourBid: 'Tvoja licitacija', yourTurn: 'Tvoj potez', bidding: n => `${n} licitira…`, playing: n => `${n} igra…`, dummyTurn: 'Igraš iz dummyja', next: 'Dalje', won: 'Pobjeda!', lost: 'Poraz', again: 'Nova igra', home: 'Početna',
@@ -46,6 +47,7 @@ const BridgeUI = (() => {
     $('#brBox').onclick = e => { const b = e.target.closest('button'); if (b) boxTap(b); };
   }
   function leave() {
+    api.hint.off();
     tok++; clearTimeout(idleTimer); const a = document.querySelector('#awayPill'); if (a) a.remove();
     if (root) root.hidden = true;
     if (mode === 'net' && ctx) ctx.leave(); else api.showHome();
@@ -77,6 +79,14 @@ const BridgeUI = (() => {
     if (mode === 'net') ctx.send({ a: 'move', ...mv });
     else if (askRes) { const r = askRes; askRes = null; r(mv); }
     render();
+  }
+
+  // hint: a call (the level picked for me, the denomination lit up) or a card from my hand or the dummy
+  function hintShow(a) {
+    if (a.card) return { sel: [`#brHand [data-id="${a.card}"]`, `#brDummy [data-id="${a.card}"]`] };
+    const c = a.call; if (!c) return null;
+    if (c.t === 'bid') return { sel: [`#brBox [data-a="den"][data-v="${c.den}"]`], text: callH(c), apply: () => { selLevel = c.level; render(); } };
+    return { sel: [`#brBox [data-a="${c.t}"]`], text: callH(c) };
   }
 
   // ---------------------------------------------------------------- drawing
@@ -264,7 +274,7 @@ const BridgeUI = (() => {
   function makeHost(saved) {
     const h = {
       opts: {}, saved, st: null, turn: null, fromHuman: false,
-      io: { sleep: ms => sleep(ms), level: s => levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
+      io: { sleep: ms => sleep(ms), level: s => hsw.on ? 'cardshark' : levels[s], send: (seat, m) => { if (m.t === 'reject') api.toast(tx().bad); }, waitNext: () => new Promise(res => { nextRes = res; }) },
       emit(ev) { const v = B.view(h.st, 0); v.turn = h.turn === null ? null : h.turn; enqueue(() => handle(ev, v)); },
       checkpoint: async at => ckpt(at),
       async getAction(seat, req, bot) {
@@ -274,9 +284,11 @@ const BridgeUI = (() => {
           const tk = (+api.S.takeover || 0) * 1000, my = tok;
           const a = await new Promise(res => {
             askRes = res; myReq = req; selLevel = 0; render();
+            api.hint.offer(root, { compute: () => api.hint.asCardshark(hsw, bot), show: hintShow });
             const arm = () => { clearTimeout(idleTimer); if (tk) idleTimer = setTimeout(() => { if (askRes === res) { askRes = null; myReq = null; render(); res(null); } }, tk); };
             arm(); root.onpointerdown = arm;
           });
+          api.hint.off();
           if (my !== tok) throw new Abort();
           if (a) { h.fromHuman = true; return a; }
           return bot();
