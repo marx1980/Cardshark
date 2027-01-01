@@ -268,3 +268,8 @@ Check at 375×667 and 390×780/844. The only expected console error is Google Fo
 - Rummy hints one step at a time (draw, each meld or lay-off, then the discard) and is offered again after every step.
 - No hint in Slapjack (only reaction speed) or War (no choices).
 - Bots used for hints were checked not to change the game state (node, 6 module games, ~390 hint calls).
+
+## v146 – Trešeta, 2 players: keep the 3 and 2 for the ace
+- `tSane` (engine.js, so every bot level and the players Cardshark imagines): with 2 players, when the opponent leads a king or lower of a suit whose ace is still out (not seen, not in my hand) and I hold a lower card of that suit, I follow with that and keep my 3 and 2 of the suit for the ace.
+- Measured bot-vs-bot, the same deals played both ways: Cardshark +0.17 ± 0.05 points a hand (3,000 deals), Pro +0.25 (6,000), Average +0.22 (6,000). Applying it only to the chosen card, not to the imagined players, gave nothing (+0.03), and letting a 2 cover while holding the 3 was weaker (+0.08).
+- With 4 players the same rule loses (Cardshark −0.21 a hand; −0.12 when it is still allowed last to play, 1,500 deals each), so it stays 2-player only. Cardshark there covers such a lead with a 3 or 2 in about 40% of these spots.
