@@ -250,12 +250,30 @@ const AI = (() => {
     const f = legal.filter(c => c.s !== T || !beatable(c));
     return f.length ? f : legal;
   }
+  // Briškula: while an opponent holds the trick, don't throw on it a plain ace or three that doesn't take it, if another
+  // card is in hand. Last in the trick (no partner still to play) that is a plain gift; before the partner it is a gamble
+  // on the partner taking the trick, allowed only once the stock is empty. The lookahead liked these plays because its
+  // imagined partner takes any trick worth 10+ and its imagined opponents never guard their partner's trick; bot against
+  // bot they came off about half the time, over 1.5 times a hand. Tested on 20,000 Pro hands and 4,400 Cardshark hands
+  // with the same deals: as strong as without the rule (50.2% and 49.6%).
+  let B_SANE = true;
+  const setBSane = v => { B_SANE = v; };
+  function bSane(st, seat, legal) {
+    if (!st.trick.length) return legal;
+    const T = st.trump, w = st.trick[E.bWinnerIdx(st.trick, T)], me = E.teamOf(st, seat);
+    if (E.teamOf(st, w.seat) === me) return legal;
+    const partnerAfter = E.bOrder(st).slice(st.trick.length + 1).some(s => E.teamOf(st, s) === me);
+    if (partnerAfter && !st.stock.length) return legal;
+    const keep = legal.filter(c => !(c.s !== T && c.p >= 10 && !E.bBeats(c, w.card, T)));
+    return keep.length ? keep : legal;
+  }
   function pro(g, st, seat, opts = {}) {
     let legal = opts.legal || legalOf(g, st, seat);
     if (g === 'h' && !opts.noSane) legal = hSane(st, seat, legal);
     if (g === 't') legal = E.tSane(st, seat, legal);
     // Briškula: early in the game don't open with a plain ace or three (a trump takes it); tested neutral-to-better (+2 points of win rate)
     if (g === 'b' && !st.trick.length && st.stock.length >= 8) { const keep = legal.filter(c => c.s === st.trump || c.p < 10); if (keep.length) legal = keep; }
+    if (g === 'b' && B_SANE) legal = bSane(st, seat, legal);
     if (legal.length === 1) return legal[0];
     const n = opts.samples || SAMPLES[g];
     // optional per-seat models: imagine each other seat playing like its real level
@@ -409,6 +427,6 @@ const AI = (() => {
     return E.hAIBid(st, seat);
   }
   const callBela = (st, seat, level) => { const x = EXTRA[level]; if (x && x.bela === false) return true; return level === 'cardshark' || level === 'pro' || x ? E.hAIBela(st, seat) : true; };
-  return { LEVELS, EXTRA, CS_ROLL, CS_SAMPLES, setFaceUp, bAverageFU, faceUpStake, modelOf, modelsFor, cardshark, hRules, determinizeFull, hSimBid, play, bid, callBela, pro, determinize, clone, cloneLite, bAverage, hAverage, tAverage, SAMPLES, ROLL };
+  return { LEVELS, EXTRA, setBSane, bSane, CS_ROLL, CS_SAMPLES, setFaceUp, bAverageFU, faceUpStake, modelOf, modelsFor, cardshark, hRules, determinizeFull, hSimBid, play, bid, callBela, pro, determinize, clone, cloneLite, bAverage, hAverage, tAverage, SAMPLES, ROLL };
 })();
 if (typeof module !== 'undefined') module.exports = AI;
