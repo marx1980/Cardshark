@@ -122,7 +122,7 @@ const Engine = (() => {
     for (const s of st.seats) { st.hands[s] = deck.splice(0, 6); st.talon[s] = deck.splice(0, 2); }
     st.trump = null; st.caller = null; st.bidder = nextSeat(st, st.dealer); st.bids = [];
     st.trick = []; st.won = [[], []]; st.tricks = [0, 0]; st.seen = new Set(); st.lastTrick = null; st.trickNo = 0;
-    st.void = { 0: {}, 1: {}, 2: {}, 3: {} }; st.belaSeat = null; st.belaCalled = false; st.belaSkipped = false; st.decls = null;
+    st.void = { 0: {}, 1: {}, 2: {}, 3: {} }; st.played = { 0: [], 1: [], 2: [], 3: [] }; st.belaSeat = null; st.belaCalled = false; st.belaSkipped = false; st.decls = null;
   }
   function hBidValue(hand, s) {
     let v = 0; const tr = hand.filter(c => c.s === s);
@@ -245,6 +245,7 @@ const Engine = (() => {
     if (hBelaEligible(st, seat, card)) { if (callBela) { st.belaCalled = true; bela = true; } else st.belaSkipped = true; }
     h.splice(h.findIndex(c => c.id === card.id), 1);
     st.trick.push({ seat, card }); st.seen.add(card.id);
+    if (st.played) st.played[seat].push(card);
     return { done: st.trick.length === 4, bela };
   }
   function hFinishTrick(st) {

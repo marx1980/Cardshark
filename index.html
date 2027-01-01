@@ -385,10 +385,13 @@ table.stats td b{display:inline-block;min-width:1.4em;font-size:15px}
 .bid button{display:flex;align-items:center;justify-content:center;min-height:48px;min-width:0;gap:6px;background:var(--sheet);color:var(--sheet-ink);border:0;border-radius:10px;padding:8px 11px;font-weight:700;font-size:15px;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.35)}
 .bid button.pass{background:rgba(0,0,0,.3);color:var(--ink);border:1px solid var(--faint);box-shadow:none}
 .bid button:disabled{opacity:.35;cursor:not-allowed}
+.bid button.hint{outline:3px solid var(--brass);outline-offset:2px;box-shadow:0 0 12px rgba(214,171,82,.85)}
+.why .cr{white-space:nowrap}.why .cr svg{width:13px;height:13px;vertical-align:-2px;margin-left:1px}
 .hand{position:relative;flex:none;margin-bottom:10px}
 .hc{position:absolute;bottom:0;width:var(--cw);transition:transform .16s ease, filter .16s;cursor:pointer;filter:drop-shadow(0 3px 5px rgba(0,0,0,.45));border:0;background:none;padding:0}
 .hc.sel{transform:translateY(-22%)}
 .hc.off{filter:brightness(.55) saturate(.6);cursor:default}
+.hc.hint2{outline:2px dashed rgba(214,171,82,.8);outline-offset:1px;border-radius:calc(var(--cw)*.06)}
 .hc.hint{outline:3px solid var(--brass);outline-offset:1px;border-radius:calc(var(--cw)*.06);filter:drop-shadow(0 0 10px rgba(214,171,82,.85))}
 .hc.talon{filter:brightness(.8)}
 @media (hover:hover) and (pointer:fine){.hand.live .hc:not(.off):not(.sel):hover{transform:translateY(-8%)}}
@@ -1101,7 +1104,7 @@ const Engine = (() => {
     for (const s of st.seats) { st.hands[s] = deck.splice(0, 6); st.talon[s] = deck.splice(0, 2); }
     st.trump = null; st.caller = null; st.bidder = nextSeat(st, st.dealer); st.bids = [];
     st.trick = []; st.won = [[], []]; st.tricks = [0, 0]; st.seen = new Set(); st.lastTrick = null; st.trickNo = 0;
-    st.void = { 0: {}, 1: {}, 2: {}, 3: {} }; st.belaSeat = null; st.belaCalled = false; st.belaSkipped = false; st.decls = null;
+    st.void = { 0: {}, 1: {}, 2: {}, 3: {} }; st.played = { 0: [], 1: [], 2: [], 3: [] }; st.belaSeat = null; st.belaCalled = false; st.belaSkipped = false; st.decls = null;
   }
   function hBidValue(hand, s) {
     let v = 0; const tr = hand.filter(c => c.s === s);
@@ -1224,6 +1227,7 @@ const Engine = (() => {
     if (hBelaEligible(st, seat, card)) { if (callBela) { st.belaCalled = true; bela = true; } else st.belaSkipped = true; }
     h.splice(h.findIndex(c => c.id === card.id), 1);
     st.trick.push({ seat, card }); st.seen.add(card.id);
+    if (st.played) st.played[seat].push(card);
     return { done: st.trick.length === 4, bela };
   }
   function hFinishTrick(st) {
@@ -1710,6 +1714,7 @@ const AI = (() => {
     if (st.wins) w.wins = st.wins.slice();
     if (st.signals) w.signals = st.signals.slice();
     if (st.public) w.public = new Set(st.public);
+    if (st.played) { w.played = {}; for (const k in st.played) w.played[k] = st.played[k].slice(); }
     w.rows = []; w.history = [];
     return w;
   }
@@ -1726,7 +1731,78 @@ const AI = (() => {
   const DECKS = { h: E.hDeck(), b: E.bDeck() };
   const deckOf = g => g === 'h' ? DECKS.h : DECKS.b;
   // deal every card the viewer cannot see to the other hands / the stock, respecting known voids and revealed cards
+  // Bela: the bids say something about the hands. A player who passed had no suit worth calling in the six cards they
+  // bid on; the caller had the trump as their best suit (and, unless the dealer was forced, one worth calling). Dealing
+  // the hidden cards with no regard to that made the lookahead imagine an opponent who called with no trumps, or a
+  // partner who called with none. Each deal is adjusted by swapping hidden cards between the other players until the bids fit.
+  // Tested with the same deals both ways: Cardshark +1.6 ± 0.6 points a hand (4,400 deals), Pro +1.7 ± 0.5 (6,000).
+  const H_BID_THR = 38;
+  let H_BIDS = true;
+  const setHBids = v => { H_BIDS = v; };
+  // how far six cards are from the bid made on them (0 = fits)
+  function bidMiss(six, suit, forced) {
+    const v = [0, 1, 2, 3].map(x => E.hBidValue(six, x)), bv = Math.max(...v);
+    if (suit < 0) return forced ? 0 : Math.max(0, bv - H_BID_THR + 1);
+    return (bv - v[suit]) + (forced ? 0 : Math.max(0, H_BID_THR - v[suit]));
+  }
+  // cards whose holder is known (declarations shown, bela called): they never move
+  function hFixed(st, viewer) {
+    const fixed = new Set();
+    if (st.decls && st.decls.team >= 0) for (const s of st.decls.order) if (s % 2 === st.decls.team && s !== viewer)
+      for (const d of st.decls.per[s]) {
+        const ids = d.type === 'quad' ? [0, 1, 2, 3].map(x => 'h' + x + d.r) : d.type === 'seq' ? E.H_KEYS.slice(d.low, d.top + 1).map(r => 'h' + d.s + r) : [];
+        ids.forEach(id => fixed.add(id));
+      }
+    if (st.belaCalled && st.belaSeat !== viewer) ['K', 'O'].forEach(r => fixed.add('h' + st.trump + r));
+    return fixed;
+  }
+  // deal, then swap hidden cards between the other players until every bid fits the six cards it was made on
+  // (which six of a player's eight is drawn at random: the last two came from the talon after the bid)
+  function hBidDeal(st, w, viewer) {
+    const bidders = st.bids.filter(b => b.seat !== viewer);
+    if (!bidders.length || (st.trickNo && !st.played)) return w;
+    const others = st.seats.filter(s => s !== viewer), fixed = hFixed(st, viewer);
+    const six = {};            // seat -> Set of card ids among the six it bid on
+    for (const s of others) {
+      const orig = w.hands[s].concat(st.played ? st.played[s] : []);
+      if (orig.length !== 8) return w;
+      six[s] = new Set(E.shuffle(orig.map(c => c.id)).slice(0, 6));
+    }
+    const bidOf = {}; for (const b of bidders) bidOf[b.seat] = b.suit;
+    const miss = s => bidOf[s] === undefined ? 0 : bidMiss(w.hands[s].concat((st.played && st.played[s]) || []).filter(c => six[s].has(c.id)), bidOf[s], s === st.dealer);
+    const M = {}; let tot = 0; for (const s of others) { M[s] = miss(s); tot += M[s]; }
+    const voidOk = (s, c) => !(st.void && st.void[s] && st.void[s][c.s]);
+    for (let it = 0; it < 600 && (tot > 0 || it < 40); it++) {
+      const a = others[Math.floor(Math.random() * others.length)], b = others[Math.floor(Math.random() * others.length)];
+      if (a === b || !w.hands[a].length || !w.hands[b].length) continue;
+      const i = Math.floor(Math.random() * w.hands[a].length), j = Math.floor(Math.random() * w.hands[b].length);
+      const ca = w.hands[a][i], cb = w.hands[b][j];
+      if (fixed.has(ca.id) || fixed.has(cb.id) || !voidOk(a, cb) || !voidOk(b, ca)) continue;
+      const ia = six[a].has(ca.id), ib = six[b].has(cb.id);
+      const sw = () => { w.hands[a][i] = cb; w.hands[b][j] = ca; six[a].delete(ca.id); six[b].delete(cb.id); if (ia) six[a].add(cb.id); if (ib) six[b].add(ca.id); };
+      sw();
+      const ma = miss(a), mb = miss(b), d = ma + mb - M[a] - M[b];
+      if (d <= 0) { M[a] = ma; M[b] = mb; tot += d; }
+      else { // swap back
+        w.hands[a][i] = ca; w.hands[b][j] = cb; six[a].delete(cb.id); six[b].delete(ca.id); if (ia) six[a].add(ca.id); if (ib) six[b].add(cb.id);
+      }
+    }
+    return w;
+  }
+  function hFitsBids(st, w, viewer) {
+    for (const b of st.bids || []) {
+      const s = b.seat; if (s === viewer) continue;
+      const orig = w.hands[s].concat(st.played ? st.played[s] : []);
+      if (orig.length !== 8) return true;
+      if (bidMiss(E.shuffle(orig.slice()).slice(0, 6), b.suit, s === st.dealer) > 0) return false;
+    }
+    return true;
+  }
   function determinize(g, st, viewer) {
+    const w = determinize0(g, st, viewer);
+    return g === 'h' && H_BIDS && st.bids && st.bids.length ? hBidDeal(st, w, viewer) : w;
+  }
+  function determinize0(g, st, viewer) {
     const w = cloneLite(st), mine = new Set(st.hands[viewer].map(c => c.id));
     const fixed = {};                       // card id -> seat known to hold it
     if (g === 'h' && st.decls && st.decls.team >= 0) {
@@ -1903,7 +1979,16 @@ const AI = (() => {
       }
     }
     const means = vals.map(v => v.reduce((x, y) => x + y, 0) / v.length);
-    if (opts.withValues) return { legal, means, n: vals[0].length };
+    if (opts.withValues) {
+      // standard error of each card's shortfall against the best card (same deals for both), to tell a real gap from luck
+      const b = means.indexOf(Math.max(...means)), m = vals[b].length;
+      const ses = vals.map((v, i) => {
+        if (i === b || m < 2) return 0;
+        const d = v.map((x, j) => vals[b][j] - x), md = d.reduce((x, y) => x + y, 0) / m;
+        return Math.sqrt(d.reduce((x, y) => x + (y - md) * (y - md), 0) / (m - 1) / m);
+      });
+      return { legal, means, ses, n: m };
+    }
     return legal[means.indexOf(Math.max(...means))];
   }
 
@@ -2023,7 +2108,7 @@ const AI = (() => {
     return E.hAIBid(st, seat);
   }
   const callBela = (st, seat, level) => { const x = EXTRA[level]; if (x && x.bela === false) return true; return level === 'cardshark' || level === 'pro' || x ? E.hAIBela(st, seat) : true; };
-  return { LEVELS, EXTRA, setBSane, bSane, CS_ROLL, CS_SAMPLES, setFaceUp, bAverageFU, faceUpStake, modelOf, modelsFor, cardshark, hRules, determinizeFull, hSimBid, play, bid, callBela, pro, determinize, clone, cloneLite, bAverage, hAverage, tAverage, SAMPLES, ROLL };
+  return { LEVELS, EXTRA, setHBids, hFitsBids, setBSane, bSane, CS_ROLL, CS_SAMPLES, setFaceUp, bAverageFU, faceUpStake, modelOf, modelsFor, cardshark, hRules, determinizeFull, hSimBid, play, bid, callBela, pro, determinize, clone, cloneLite, bAverage, hAverage, tAverage, SAMPLES, ROLL };
 })();
 if (typeof module !== 'undefined') module.exports = AI;
 // @end ai.js</script>
@@ -11025,9 +11110,12 @@ const STR = {
       bank: 'Partnerov štih je siguran — baci mu najjaču u toj boji, tvoja sljedeća postaje najjača.',
       take: n => n ? `Igraš zadnji: najjeftinijom kartom koja nosi uzimaš ${n} ${hrBod(n)}.` : 'Igraš zadnji: najjeftinija karta koja nosi štih.',
       cantWin: 'Nijedna tvoja karta ne nosi ovaj štih — daj najmanje.',
-      search: (n, d) => `Najbolja nakon ${n} simuliranih podjela, ${fracPts(d)} ${Number.isInteger(d) ? hrBod(d) : 'boda'} ispred sljedeće.`,
-      close: n => `Najbolja nakon ${n} simuliranih podjela, ali tijesno.`,
-      short: (n, d) => `${n} simuliranih podjela · ${d === null ? 'skoro izjednačeno' : `+${fracPts(d)} ${Number.isInteger(d) ? hrBod(d) : 'boda'} ispred sljedeće`}`
+      keepJack: n => n === 1 ? 'Dečko ti je jedini adut — čuvaj ga za kasnije i igraj sa strane.' : 'Sa samo dva aduta ne otvaraj dečkom — čuvaj ga za kasnije i igraj sa strane.',
+      ties: n => n === 1 ? 'Karta s isprekidanim rubom je otprilike jednako dobra.' : 'Karte s isprekidanim rubom su otprilike jednako dobre.',
+      rk: { U: 'D', O: 'B', K: 'K', A: 'A', '10': '10', '9': '9', '8': '8', '7': '7' },
+      bidCall: (s, c) => `Zovi ${s}: ${c}`,
+      bidForced: (s, c) => `Moraš zvati. Najjača boja je ${s}: ${c}`,
+      bidPass: (s, c) => `Dalje: premalo za zvati. Najbolja boja je ${s}: ${c}`,
     },
     lastTrick: 'Zadnji štih', lastBtn: 'Gumb za zadnji štih', resumeOpt: 'Nastavi igru', newOpt: 'Nova igra', noLast: 'Još nije odigran nijedan štih.', took: n => `Nosi: ${n}`, pts: 'bodova',
     handWon: 'Dobili ste ruku!', handLost: 'Izgubili ste ruku.', handDraw: 'Neriješeno, 60 : 60.',
@@ -11103,9 +11191,12 @@ const STR = {
       bank: "Your partner's trick is safe — drop your top card of this suit; your next one becomes the highest.",
       take: n => n ? `Last to play: the cheapest card that wins takes ${n} points.` : 'Last to play: the cheapest card that takes the trick.',
       cantWin: 'None of your cards wins this trick — give away the least.',
-      search: (n, d) => `Best in ${n} simulated deals, ${fracPts(d)} ${d === 1 ? 'point' : 'points'} ahead of the next-best card.`,
-      close: n => `Best in ${n} simulated deals, but only just.`,
-      short: (n, d) => `${n} simulated deals · ${d === null ? 'nearly a tie' : `+${fracPts(d)} ${d === 1 ? 'point' : 'points'} vs next best`}`
+      keepJack: n => n === 1 ? 'The jack is your only trump — keep it for later and lead a side suit.' : 'With only two trumps, don’t lead the jack — keep it for later and lead a side suit.',
+      ties: n => n === 1 ? 'The dashed card is about as good.' : 'The dashed cards are about as good.',
+      rk: { U: 'J', O: 'O', K: 'K', A: 'A', '10': '10', '9': '9', '8': '8', '7': '7' },
+      bidCall: (s, c) => `Call ${s}: ${c}`,
+      bidForced: (s, c) => `You must call. Your strongest suit is ${s}: ${c}`,
+      bidPass: (s, c) => `Pass: not enough to call. Your best suit is ${s}: ${c}`,
     },
     lastTrick: 'Last trick', lastBtn: 'Last trick button', resumeOpt: 'Continue game', newOpt: 'New game', noLast: 'No trick has been played yet.', took: n => `Taken by: ${n}`, pts: 'points',
     handWon: 'You won the hand!', handLost: 'You lost the hand.', handDraw: 'Draw, 60 : 60.',
@@ -11364,7 +11455,7 @@ const backHTML = (game, cls = '') => `<div class="svgc ${cls}">${Cards.back(deck
 const suitName = (game, s) => (game === 'h' ? L().sH : L().sB)[s];
 
 // ---------- flow control ----------
-let G = null, token = 0, pending = null, sel = null, hintId = null;
+let G = null, token = 0, pending = null, sel = null, hintId = null, hintTies = new Set();
 class Abort extends Error { }
 const sleep = ms => { const t = token; return new Promise((res, rej) => setTimeout(() => t === token ? res() : rej(new Abort()), ms)); };
 const check = t => { if (t !== token) throw new Abort(); };
@@ -12228,7 +12319,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v148</p>
+    <p class="muted credit">v149</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
@@ -13028,9 +13119,9 @@ function renderHand() {
   el.classList.toggle('live', !!pending);
   let html = cards.map((c, i) => {
     const off = legal && !legal.has(c.id);
-    return `<button class="hc${off ? ' off' : ''}${sel === c.id ? ' sel' : ''}${hintId === c.id ? ' hint' : ''}" data-id="${c.id}" style="${pos(i)}" aria-label="${c.id}" ${off ? 'aria-disabled="true"' : ''}>${face(G.game, c)}</button>`;
+    return `<button class="hc${off ? ' off' : ''}${sel === c.id ? ' sel' : ''}${hintId === c.id ? ' hint' : hintId && hintTies.has(c.id) ? ' hint2' : ''}" data-id="${c.id}" style="${pos(i)}" aria-label="${c.id}" ${off ? 'aria-disabled="true"' : ''}>${face(G.game, c)}</button>`;
   }).join('');
-  $('#bHint').hidden = !(pending && !G.online && G.phase !== 'bid');
+  $('#bHint').hidden = !((pending && G.phase !== 'bid') || bidWait) || !!G.online;
   if (showTalon) for (let i = 0; i < 2; i++) html += `<div class="hc talon" style="left:${x0 + (cards.length + i) * step}px">${Cards.back('h')}</div>`;
   el.innerHTML = html;
 }
@@ -13154,8 +13245,15 @@ function hintWhy(card, legal, res) {
   const safe = c => !oppsAfter.length || (isTop(c) && (T === null || c.s === T || !trumpsOut));
   const tablePts = trick.reduce((x, y) => x + pts(y.card), 0);
   let rule = '';
+  // Bela, leading with the trump jack and few trumps: an opponent called and I hold one or two trumps, or I called with two.
+  // Leading the jack there was clearly worse whichever players finished the hand (real deals: 13 to 18 points a hand, up to 46
+  // with the simpler players); with more trumps, or when my partner called, the two kinds of players disagree, so no rule is shown.
+  // Only an explanation: as a play rule it gained nothing, as the lookahead already leads the jack there only when it pays
+  const nT = T === null ? 0 : hand.filter(c => c.s === T).length;
+  const keepJack = g === 'h' && pos === 0 && card.s !== T && (G.caller % 2 === 1 ? nT <= 2 : G.caller === 0 && nT === 2) && hand.some(c => c.s === T && c.r === 'U');
   if (res.rule) rule = t[res.rule];
   else if (legal.length === 1) rule = hand.length === 1 ? t.last : t.only;
+  else if (keepJack && !(res.ties || []).some(id => id === 'h' + T + 'U')) rule = t.keepJack(nT);
   else if (pos > 0) {
     const cur = trick[winIdx(trick)];
     const wins = c => winIdx(trick.concat([{ seat: 0, card: c }])) === pos;
@@ -13165,14 +13263,8 @@ function hintWhy(card, legal, res) {
     else if (iWin && lastToPlay && tablePts > 0 && winners.every(c => cost(c) >= cost(card))) rule = t.take(g === 't' ? 0 : tablePts);
     else if (!winners.length && legal.every(c => pts(c) >= pts(card))) rule = t.cantWin;
   }
-  let sim = '';
-  if (res.means) {
-    const m = res.means, i = res.legal.findIndex(c => c.id === card.id);
-    const gap = Math.max(0, m[i] - Math.max(...m.filter((_, j) => j !== i)));
-    const d = g === 't' ? Math.round(gap * 3) / 3 : Math.round(gap);
-    const tie = gap < HINT_CLOSE_MARGIN[g];
-    sim = rule ? t.short(res.n, tie ? null : d) : tie ? t.close(res.n) : t.search(res.n, d);
-  }
+  // no reason invented: besides a rule that applies, say only when other cards do about as well (shown dashed)
+  const sim = res.ties && res.ties.length ? t.ties(res.ties.length) : '';
   const bulb = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>';
   if (!rule && !sim) return '';
   return `<span class="why">${bulb}<span>${rule || sim}${rule && sim ? `<span class="m">${sim}</span>` : ''}</span></span>`;
@@ -13184,8 +13276,36 @@ function clearHint() {
   const m = $('#action .msg'); if (m) { m.innerHTML = hintMsg !== null ? hintMsg : L().yourTurn; m.classList.toggle('yt', hintMsg === null); }
   hintMsg = null;
 }
+// Bela: which trump to call, or pass, as the Cardshark player would (its count of the six cards), with the cards that count
+let bidWait = null;
+function bidWhy(b) {
+  const t = L().why, hand = G.hands[0], T_ORD = ['U', '9', 'A', '10', 'K', 'O', '8', '7'];
+  const chip = c => `<span class="cr">${t.rk[c.r]}${Cards.suitIcon('h', c.s, 13)}</span>`;
+  let best = 0, bv = -1; for (let s = 0; s < 4; s++) { const v = E.hBidValue(hand, s); if (v > bv) { bv = v; best = s; } }
+  const s = b >= 0 ? b : best;
+  const tr = hand.filter(c => c.s === s).sort((x, y) => T_ORD.indexOf(x.r) - T_ORD.indexOf(y.r));
+  const aces = hand.filter(c => c.s !== s && c.r === 'A');
+  const cards = tr.concat(aces).map(chip).join(' ');
+  if (b < 0) return t.bidPass(suitName('h', s), cards);
+  return bidWait && bidWait.isDealer && bv < 33 ? t.bidForced(suitName('h', s), cards) : t.bidCall(suitName('h', s), cards);
+}
+function showBidHint() {
+  const w = bidWait, msg = $('#action .msg');
+  if (w.hint !== null) {   // second tap: hide it again
+    w.hint = null; $('#action').querySelectorAll('.bid button.hint').forEach(x => x.classList.remove('hint'));
+    if (msg) msg.innerHTML = w.isDealer ? L().mustCall : L().callPrompt;
+    return;
+  }
+  let b = -1;
+  try { b = AI.bid(G, 0, 'cardshark'); } catch (e) { console.error(e); return; }
+  w.hint = b;
+  const btn = $(`#action .bid button[data-s="${b}"]`); if (btn) btn.classList.add('hint');
+  const bulb = $('#bHint').innerHTML;
+  if (msg) msg.innerHTML = `<span class="why">${bulb}<span>${bidWhy(b)}</span></span>`;
+}
 function showHint() {
   const b = $('#bHint');
+  if (bidWait && G && !G.online) { showBidHint(); return; }
   if (!pending || !G || G.online || b.classList.contains('busy')) return;
   if (hintId) { clearHint(); renderHand(); return; }
   const p = pending, my = token;
@@ -13212,6 +13332,9 @@ function showHint() {
               || a.id.localeCompare(b.id);
             const close = s.legal.filter((c, i) => best - s.means[i] < margin);
             card = close.sort(cheaper)[0] || s.legal[s.means.indexOf(best)];
+            // cards the simulated deals can't tell apart from it (within the margin or one standard error)
+            const ci = s.legal.findIndex(c => c.id === card.id);
+            res.ties = s.legal.filter((c, i) => i !== ci && Math.abs(s.means[ci] - s.means[i]) < Math.max(margin, s.ses ? Math.max(s.ses[i], s.ses[ci]) : 0)).map(c => c.id);
           } else card = s;
         }
       } catch (e) { console.error(e); }
@@ -13219,7 +13342,7 @@ function showHint() {
     }
     b.classList.remove('busy');
     if (pending !== p || token !== my || !card || !p.legal.has(card.id)) return;
-    hintId = card.id; renderHand();
+    hintId = card.id; hintTies = new Set(res.ties || []); renderHand();
     let why = '';
     try { why = hintWhy(card, legal, res); } catch (e) { console.error(e); }
     if (!why) return;
@@ -13254,7 +13377,7 @@ function ckpt(at) { if (!G || G.online) return; S.offSaves = S.offSaves || {}; S
 function clearSave() { if (G && S.offSaves && S.offSaves[G.game]) { delete S.offSaves[G.game]; save(); } }
 const hasSave = game => !!(S.offSaves && S.offSaves[game]);
 function startGame(game, resume) {
-  token++; pending = null; sel = null; closeSheet();
+  token++; pending = null; sel = null; bidWait = null; closeSheet();
   $('#table').classList.remove('online');
   if (!resume && S.offSaves && S.offSaves[game]) { delete S.offSaves[game]; save(); }
   const saved = resume && hasSave(game) ? S.offSaves[game] : null;
@@ -13454,7 +13577,8 @@ function humanBid(isDealer) {
     const btns = [0, 1, 2, 3].map(s => `<button data-s="${s}">${Cards.suitIcon('h', s, 20)}${suitName('h', s)}</button>`).join('');
     setAction(`<div class="msg">${isDealer ? t.mustCall : t.callPrompt}</div><div class="bid">${btns}<button class="pass" data-s="-1" ${isDealer ? 'disabled' : ''}>${t.pass}</button></div>`);
     let timer = 0;
-    const done = v => { clearTimeout(timer); setAction(''); res(v); };
+    const done = v => { clearTimeout(timer); bidWait = null; $('#bHint').hidden = true; setAction(''); res(v); };
+    bidWait = { isDealer, hint: null }; $('#bHint').hidden = !!G.online;
     $('#action').querySelectorAll('button[data-s]').forEach(b => b.onclick = () => { if (b.disabled) return; done(+b.dataset.s); });
     if (takeoverMs() && !G.online) timer = setTimeout(() => done(AI.bid(G, 0, lvOf(0) || 'average')), takeoverMs());
   });
