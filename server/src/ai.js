@@ -128,6 +128,7 @@ const AI = (() => {
     if (st.wins) w.wins = st.wins.slice();
     if (st.signals) w.signals = st.signals.slice();
     if (st.public) w.public = new Set(st.public);
+    if (st.played) { w.played = {}; for (const k in st.played) w.played[k] = st.played[k].slice(); }
     w.rows = []; w.history = [];
     return w;
   }
@@ -144,7 +145,78 @@ const AI = (() => {
   const DECKS = { h: E.hDeck(), b: E.bDeck() };
   const deckOf = g => g === 'h' ? DECKS.h : DECKS.b;
   // deal every card the viewer cannot see to the other hands / the stock, respecting known voids and revealed cards
+  // Bela: the bids say something about the hands. A player who passed had no suit worth calling in the six cards they
+  // bid on; the caller had the trump as their best suit (and, unless the dealer was forced, one worth calling). Dealing
+  // the hidden cards with no regard to that made the lookahead imagine an opponent who called with no trumps, or a
+  // partner who called with none. Each deal is adjusted by swapping hidden cards between the other players until the bids fit.
+  // Tested with the same deals both ways: Cardshark +1.6 ± 0.6 points a hand (4,400 deals), Pro +1.7 ± 0.5 (6,000).
+  const H_BID_THR = 38;
+  let H_BIDS = true;
+  const setHBids = v => { H_BIDS = v; };
+  // how far six cards are from the bid made on them (0 = fits)
+  function bidMiss(six, suit, forced) {
+    const v = [0, 1, 2, 3].map(x => E.hBidValue(six, x)), bv = Math.max(...v);
+    if (suit < 0) return forced ? 0 : Math.max(0, bv - H_BID_THR + 1);
+    return (bv - v[suit]) + (forced ? 0 : Math.max(0, H_BID_THR - v[suit]));
+  }
+  // cards whose holder is known (declarations shown, bela called): they never move
+  function hFixed(st, viewer) {
+    const fixed = new Set();
+    if (st.decls && st.decls.team >= 0) for (const s of st.decls.order) if (s % 2 === st.decls.team && s !== viewer)
+      for (const d of st.decls.per[s]) {
+        const ids = d.type === 'quad' ? [0, 1, 2, 3].map(x => 'h' + x + d.r) : d.type === 'seq' ? E.H_KEYS.slice(d.low, d.top + 1).map(r => 'h' + d.s + r) : [];
+        ids.forEach(id => fixed.add(id));
+      }
+    if (st.belaCalled && st.belaSeat !== viewer) ['K', 'O'].forEach(r => fixed.add('h' + st.trump + r));
+    return fixed;
+  }
+  // deal, then swap hidden cards between the other players until every bid fits the six cards it was made on
+  // (which six of a player's eight is drawn at random: the last two came from the talon after the bid)
+  function hBidDeal(st, w, viewer) {
+    const bidders = st.bids.filter(b => b.seat !== viewer);
+    if (!bidders.length || (st.trickNo && !st.played)) return w;
+    const others = st.seats.filter(s => s !== viewer), fixed = hFixed(st, viewer);
+    const six = {};            // seat -> Set of card ids among the six it bid on
+    for (const s of others) {
+      const orig = w.hands[s].concat(st.played ? st.played[s] : []);
+      if (orig.length !== 8) return w;
+      six[s] = new Set(E.shuffle(orig.map(c => c.id)).slice(0, 6));
+    }
+    const bidOf = {}; for (const b of bidders) bidOf[b.seat] = b.suit;
+    const miss = s => bidOf[s] === undefined ? 0 : bidMiss(w.hands[s].concat((st.played && st.played[s]) || []).filter(c => six[s].has(c.id)), bidOf[s], s === st.dealer);
+    const M = {}; let tot = 0; for (const s of others) { M[s] = miss(s); tot += M[s]; }
+    const voidOk = (s, c) => !(st.void && st.void[s] && st.void[s][c.s]);
+    for (let it = 0; it < 600 && (tot > 0 || it < 40); it++) {
+      const a = others[Math.floor(Math.random() * others.length)], b = others[Math.floor(Math.random() * others.length)];
+      if (a === b || !w.hands[a].length || !w.hands[b].length) continue;
+      const i = Math.floor(Math.random() * w.hands[a].length), j = Math.floor(Math.random() * w.hands[b].length);
+      const ca = w.hands[a][i], cb = w.hands[b][j];
+      if (fixed.has(ca.id) || fixed.has(cb.id) || !voidOk(a, cb) || !voidOk(b, ca)) continue;
+      const ia = six[a].has(ca.id), ib = six[b].has(cb.id);
+      const sw = () => { w.hands[a][i] = cb; w.hands[b][j] = ca; six[a].delete(ca.id); six[b].delete(cb.id); if (ia) six[a].add(cb.id); if (ib) six[b].add(ca.id); };
+      sw();
+      const ma = miss(a), mb = miss(b), d = ma + mb - M[a] - M[b];
+      if (d <= 0) { M[a] = ma; M[b] = mb; tot += d; }
+      else { // swap back
+        w.hands[a][i] = ca; w.hands[b][j] = cb; six[a].delete(cb.id); six[b].delete(ca.id); if (ia) six[a].add(ca.id); if (ib) six[b].add(cb.id);
+      }
+    }
+    return w;
+  }
+  function hFitsBids(st, w, viewer) {
+    for (const b of st.bids || []) {
+      const s = b.seat; if (s === viewer) continue;
+      const orig = w.hands[s].concat(st.played ? st.played[s] : []);
+      if (orig.length !== 8) return true;
+      if (bidMiss(E.shuffle(orig.slice()).slice(0, 6), b.suit, s === st.dealer) > 0) return false;
+    }
+    return true;
+  }
   function determinize(g, st, viewer) {
+    const w = determinize0(g, st, viewer);
+    return g === 'h' && H_BIDS && st.bids && st.bids.length ? hBidDeal(st, w, viewer) : w;
+  }
+  function determinize0(g, st, viewer) {
     const w = cloneLite(st), mine = new Set(st.hands[viewer].map(c => c.id));
     const fixed = {};                       // card id -> seat known to hold it
     if (g === 'h' && st.decls && st.decls.team >= 0) {
@@ -321,7 +393,16 @@ const AI = (() => {
       }
     }
     const means = vals.map(v => v.reduce((x, y) => x + y, 0) / v.length);
-    if (opts.withValues) return { legal, means, n: vals[0].length };
+    if (opts.withValues) {
+      // standard error of each card's shortfall against the best card (same deals for both), to tell a real gap from luck
+      const b = means.indexOf(Math.max(...means)), m = vals[b].length;
+      const ses = vals.map((v, i) => {
+        if (i === b || m < 2) return 0;
+        const d = v.map((x, j) => vals[b][j] - x), md = d.reduce((x, y) => x + y, 0) / m;
+        return Math.sqrt(d.reduce((x, y) => x + (y - md) * (y - md), 0) / (m - 1) / m);
+      });
+      return { legal, means, ses, n: m };
+    }
     return legal[means.indexOf(Math.max(...means))];
   }
 
@@ -441,6 +522,6 @@ const AI = (() => {
     return E.hAIBid(st, seat);
   }
   const callBela = (st, seat, level) => { const x = EXTRA[level]; if (x && x.bela === false) return true; return level === 'cardshark' || level === 'pro' || x ? E.hAIBela(st, seat) : true; };
-  return { LEVELS, EXTRA, setBSane, bSane, CS_ROLL, CS_SAMPLES, setFaceUp, bAverageFU, faceUpStake, modelOf, modelsFor, cardshark, hRules, determinizeFull, hSimBid, play, bid, callBela, pro, determinize, clone, cloneLite, bAverage, hAverage, tAverage, SAMPLES, ROLL };
+  return { LEVELS, EXTRA, setHBids, hFitsBids, setBSane, bSane, CS_ROLL, CS_SAMPLES, setFaceUp, bAverageFU, faceUpStake, modelOf, modelsFor, cardshark, hRules, determinizeFull, hSimBid, play, bid, callBela, pro, determinize, clone, cloneLite, bAverage, hAverage, tAverage, SAMPLES, ROLL };
 })();
 if (typeof module !== 'undefined') module.exports = AI;
