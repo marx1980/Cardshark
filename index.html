@@ -127,6 +127,11 @@ table.stats td b{display:inline-block;min-width:1.4em;font-size:15px}
 .tk{padding:4px 0 2px}.tk input[type=range]{width:calc(100% - 40px);margin:0 20px;accent-color:#2f6b52;display:block}.tk input[type=range]::-webkit-slider-thumb{width:28px;height:28px}.tk input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0}.tk-l{position:relative;height:18px;margin:6px 20px 0;font-size:12px;opacity:.75}.tk-l span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}.tk-l span.on{font-weight:700;color:#2f7a4b;opacity:1;font-size:14px}
 .seg button{flex:1 1 auto;min-width:64px;background:rgba(0,0,0,.22);border:1px solid var(--faint);border-radius:10px;padding:9px 10px;cursor:pointer;font-size:15px;color:var(--ink)}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--felt-lo);border-color:var(--ink);font-weight:700}
+/* picking an option must not change the row's layout: the button is sized by its label at normal weight (kept but invisible),
+   and the label is drawn on top by ::before, bold when picked; data-t is set by tagSegs() */
+.seg button[data-t]{position:relative;-webkit-text-fill-color:transparent}
+.seg button[data-t]::before{content:attr(data-t);content:attr(data-t)/"";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;-webkit-text-fill-color:currentColor;white-space:nowrap;pointer-events:none}
+.seg button[data-t][aria-pressed="true"]{font-weight:inherit}.seg button[data-t][aria-pressed="true"]::before{font-weight:700}
 .note{font-size:13px;color:var(--muted);margin:0}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--ink);cursor:pointer}
 .check input{width:20px;height:20px;accent-color:var(--brass);margin:0;flex:none}
@@ -898,6 +903,19 @@ button.upile{cursor:pointer}
 </div>
 <div id="overlay"></div>
 
+<script>// copies each option button's plain label into data-t, drawn by .seg button::before so that the bold picked label never widens its button
+(function tagSegs() {
+  const tag = root => { for (const b of (root.matches && root.matches('.seg button') ? [root] : root.querySelectorAll ? root.querySelectorAll('.seg button') : [])) if (b.children.length) delete b.dataset.t; else if (b.dataset.t !== b.textContent) b.dataset.t = b.textContent; };
+  new MutationObserver(recs => {
+    for (const r of recs) {
+      if (r.type === 'characterData') { const b = r.target.parentElement && r.target.parentElement.closest('.seg button'); if (b) tag(b); continue; }
+      for (const n of r.addedNodes) if (n.nodeType === 1) tag(n);
+      if (r.target.nodeType === 1 && r.target.closest('.seg button')) tag(r.target.closest('.seg button'));
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  tag(document);
+})();
+</script>
 <script>// one game screen at a time: shows el and hides every other screen (#app > section)
 function showScreen(el) { for (const x of document.querySelectorAll('#app > section')) x.hidden = x !== el; }
 // a game screen in two groups: the table (left) and the player's own area (right) when the phone is sideways;
