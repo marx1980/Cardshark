@@ -267,10 +267,24 @@ const AI = (() => {
     const keep = legal.filter(c => !(c.s !== T && c.p >= 10 && !E.bBeats(c, w.card, T)));
     return keep.length ? keep : legal;
   }
+  // Trešeta, 4 players, second to play: an opponent leads a king or lower of a suit whose ace is still out and I hold
+  // one of its 3 and 2 (not both) and a lower card: follow low and keep the 3 or 2 for the ace.
+  // Applies to the card Pro and Cardshark play, not to the players they imagine (tested: in the lookahead it gains nothing).
+  // Same position played both ways (2,008 spots): saving +0.73 points; full games on the same deals: Cardshark +0.07 ± 0.04
+  // a hand (4,500 deals), Pro +0.04 ± 0.04 (5,000). Third or last to play, saving loses. 2 players: see tSane.
+  function tKeep32(st, legal, seat) {
+    if (st.seats.length !== 4 || st.trick.length !== 1 || legal.length < 2) return legal;
+    const led = st.trick[0].card, s = led.s, hand = st.hands[seat], ace = 'b' + s + 'A';
+    if (E.tStr(led) >= E.tStr({ r: 'A' }) || st.seen.has(ace) || hand.some(c => c.id === ace)) return legal;
+    const hi = hand.filter(c => c.s === s && (c.r === '3' || c.r === '2'));
+    if (hi.length !== 1 || !hand.some(c => c.s === s && E.tStr(c) < E.tStr({ r: 'A' }))) return legal;
+    const r = legal.filter(c => c.id !== hi[0].id);
+    return r.length ? r : legal;
+  }
   function pro(g, st, seat, opts = {}) {
     let legal = opts.legal || legalOf(g, st, seat);
     if (g === 'h' && !opts.noSane) legal = hSane(st, seat, legal);
-    if (g === 't') legal = E.tSane(st, seat, legal);
+    if (g === 't') legal = tKeep32(st, E.tSane(st, seat, legal), seat);
     // Briškula: early in the game don't open with a plain ace or three (a trump takes it); tested neutral-to-better (+2 points of win rate)
     if (g === 'b' && !st.trick.length && st.stock.length >= 8) { const keep = legal.filter(c => c.s === st.trump || c.p < 10); if (keep.length) legal = keep; }
     if (g === 'b' && B_SANE) legal = bSane(st, seat, legal);
