@@ -605,6 +605,10 @@ button.upile{cursor:pointer}
 .ucolors button{height:84px;border-radius:16px;border:0;background:var(--c);box-shadow:0 3px 0 rgba(0,0,0,.3);cursor:pointer;display:grid;place-items:center}
 .ucolors svg{width:26px;height:26px}
 .btns.col{flex-direction:column}
+.btns.bk{margin-top:0}
+.bkt{display:block;width:100%;box-sizing:border-box;min-height:84px;margin-top:12px;padding:10px;border-radius:12px;border:1.5px solid var(--sheet-line);background:transparent;color:var(--sheet-ink);font:16px/1.3 ui-monospace,monospace;resize:vertical}
+.bkt[hidden]{display:none}
+.bkerr{color:#c0392b;font-weight:700;margin:10px 0 0}
 .utab tr.w td{font-weight:800}
 
 /* poker */
@@ -11080,6 +11084,7 @@ const STR = {
     speed: 'Brzina', handStyle: 'Karte u ruci', hsAuto: 'Auto', hsFan: 'Lepeza', hsRow: 'Red', hsRows: 'Dva reda', hsGrid: 'Mreža', takeover: 'Preuzimanje bota (u sek)', never: 'Nikad', slow: 'Sporo', normal: 'Normalno', fast: 'Brzo', tap: 'Igranje karte', tap1: 'Jedan dodir', tap2: 'Dva dodira',
     rules: 'Pravila', rulesB: 'Pravila briškule', rulesH: 'Pravila bele',
     settings: 'Postavke', language: 'Jezik',
+    bk: { title: 'Sigurnosna kopija', save: 'Spremi kopiju', restore: 'Vrati kopiju', file: 'Spremi datoteku', copy: 'Kopiraj kod', copied: 'Kod kopiran', open: 'Otvori datoteku', paste: 'Zalijepi kod', go: 'Vrati', ask: 'Zamijeniti sve podatke na ovom uređaju?', bad: 'Ovo nije Cardshark kopija', back: 'Natrag', no: 'Odustani' },
     sumT: () => `${S.tMode === 2 ? '2 igrača' : '4 igrača · u paru'} · do ${S.tTarget}`, tModeN: n => n === 2 ? '2 · jedan na jedan' : '4 · u paru',
     akuza: 'Akuža', akuzaPts: 'akuže', drew: 'Vuče ', akTitle: 'Akuže', akShort: 'Ak.', akNone: 'Nema akuža',
     localRules: 'Lokalna pravila', sigName: { kucam: 'Kucam!', strisco: 'Strišo', volo: 'Volo' },
@@ -11164,6 +11169,7 @@ const STR = {
     speed: 'Speed', handStyle: 'Hand', hsAuto: 'Auto', hsFan: 'Fan', hsRow: 'Row', hsRows: 'Two rows', hsGrid: 'Grid', takeover: 'Bot takeover (in sec)', never: 'Never', slow: 'Slow', normal: 'Normal', fast: 'Fast', tap: 'Playing a card', tap1: 'One tap', tap2: 'Two taps',
     rules: 'Rules', rulesB: 'Briscola rules', rulesH: 'Belote rules',
     settings: 'Settings', language: 'Language',
+    bk: { title: 'Backup', save: 'Save backup', restore: 'Restore backup', file: 'Save file', copy: 'Copy code', copied: 'Code copied', open: 'Open file', paste: 'Paste code', go: 'Restore', ask: 'Replace everything on this device?', bad: 'This is not a Cardshark backup', back: 'Back', no: 'Cancel' },
     sumT: () => `${S.tMode === 2 ? '2 players' : '4 players · pairs'} · to ${S.tTarget}`, tModeN: n => n === 2 ? '2 · head to head' : '4 · pairs',
     akuza: 'Declares', akuzaPts: 'declarations', drew: 'Drew ', akTitle: 'Declarations', akShort: 'Decl.', akNone: 'No declarations',
     localRules: 'Local rules', sigName: { kucam: 'Knock!', strisco: 'Slide', volo: 'Last one' },
@@ -12329,9 +12335,12 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v152</p>
+    <h4>${t.bk.title}</h4><div class="btns bk"><button class="sec" id="bkS">${t.bk.save}</button><button class="sec" id="bkR">${t.bk.restore}</button></div>
+    <p class="muted credit">v153</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
+    v.querySelector('#bkS').onclick = showBackup;
+    v.querySelector('#bkR').onclick = showRestore;
     const tkr = v.querySelector('#tkr');
     if (tkr) tkr.oninput = () => { S.takeover = TAKE_STEPS[+tkr.value]; save(); v.querySelectorAll('.tk-l span').forEach(x => x.classList.toggle('on', +x.dataset.k === +tkr.value)); };
     v.onclick = e => { if (e.target === v) { closeSheet(); if (G) renderAll(); else renderHome(); } };
@@ -12347,6 +12356,77 @@ function showSettings() {
       b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
       if (b.dataset.k === 'lang') { document.documentElement.lang = S.lang; if (G) renderAll(); else renderHome(); showSettings(); }
     });
+  });
+}
+// ---------- backup and restore ----------
+// everything the app keeps is S (localStorage 'stih.v1'), including S.pid, the online identity that ratings are keyed by.
+// The file is plain JSON; the code is the same text, gzipped where the browser can, in base64 (CS1. gzip, CS0. plain).
+const bkText = () => { save(); return JSON.stringify({ cardshark: 1, at: new Date().toISOString(), data: S }); };
+const b64 = u8 => { let b = ''; for (let i = 0; i < u8.length; i += 0x8000) b += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(b); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const viaStream = async (u8, S_) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(S_)).arrayBuffer());
+async function bkCode() {
+  const u8 = new TextEncoder().encode(bkText());
+  if (typeof CompressionStream === 'function') { try { return 'CS1.' + b64(await viaStream(u8, new CompressionStream('gzip'))); } catch (e) { } }
+  return 'CS0.' + b64(u8);
+}
+async function bkParse(txt) {
+  txt = String(txt || '').trim();
+  if (/^CS[01]\./.test(txt)) {
+    const u8 = unb64(txt.slice(4).replace(/[^A-Za-z0-9+/=]/g, ''));
+    txt = new TextDecoder().decode(txt[2] === '1' ? await viaStream(u8, new DecompressionStream('gzip')) : u8);
+  }
+  const o = JSON.parse(txt);
+  if (!o || o.cardshark !== 1 || !o.data || typeof o.data !== 'object' || typeof o.data.pid !== 'string') throw new Error('bad');
+  return o.data;
+}
+function showBackup() {
+  const t = L().bk;
+  openSheet(`<h3>${t.title}</h3>
+    <div class="btns col"><button class="pri" id="bkF">${t.file}</button><button class="sec" id="bkC">${t.copy}</button></div>
+    <textarea id="bkT" class="bkt" readonly hidden></textarea>
+    <div class="btns"><button class="sec" id="bkX">${t.back}</button></div>`, v => {
+    v.querySelector('#bkX').onclick = showSettings;
+    v.querySelector('#bkF').onclick = async () => {
+      const name = `cardshark-${new Date().toISOString().slice(0, 10)}.json`;
+      const file = new File([bkText()], name, { type: 'application/json' });
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    };
+    const bc = v.querySelector('#bkC');
+    // the code is made first, so that the copy itself runs straight from the tap (iOS refuses a late one)
+    const ready = bkCode(); let code = ''; ready.then(c => { code = c; });
+    bc.onclick = async () => {
+      if (!code) code = await ready;
+      try { await navigator.clipboard.writeText(code); bc.textContent = t.copied; }
+      catch (e) { const ta = v.querySelector('#bkT'); ta.value = code; ta.hidden = false; ta.focus(); ta.select(); }
+    };
+  });
+}
+function showRestore(err) {
+  const t = L().bk;
+  openSheet(`<h3>${t.restore}</h3>
+    <div class="btns col"><button class="pri" id="bkO">${t.open}</button></div><input type="file" id="bkI" hidden>
+    <textarea id="bkP" class="bkt" placeholder="${t.paste}" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+    ${err === true ? `<p class="bkerr">${t.bad}</p>` : ''}
+    <div class="btns"><button class="sec" id="bkX">${t.back}</button><button class="pri" id="bkG">${t.go}</button></div>`, v => {
+    v.querySelector('#bkX').onclick = showSettings;
+    const inp = v.querySelector('#bkI');
+    v.querySelector('#bkO').onclick = () => inp.click();
+    const use = async txt => {
+      let data; try { data = await bkParse(txt); } catch (e) { showRestore(true); return; }
+      openSheet(`<h3>${t.ask}</h3><div class="btns"><button class="sec" id="bkN">${t.no}</button><button class="pri" id="bkY">${t.go}</button></div>`, w => {
+        w.querySelector('#bkN').onclick = () => showRestore();
+        w.querySelector('#bkY').onclick = () => {
+          try { localStorage.setItem('stih.v1', JSON.stringify(data)); } catch (e) { showRestore(true); return; }
+          for (const k of Object.keys(S)) delete S[k]; Object.assign(S, data); // a save() that runs before the reload keeps the restored data
+          location.reload();
+        };
+      });
+    };
+    inp.onchange = async () => { const f = inp.files && inp.files[0]; if (f) use(await f.text()); };
+    v.querySelector('#bkG').onclick = () => { const x = v.querySelector('#bkP').value; if (x.trim()) use(x); };
   });
 }
 function showStats() {
