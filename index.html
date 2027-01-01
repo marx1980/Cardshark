@@ -628,6 +628,7 @@ button.upile{cursor:pointer}
 .pseat .pstack{font:700 12.5px var(--ui,inherit);color:#e8e0cc;font-variant-numeric:tabular-nums}
 .plab{font:800 11.5px var(--ui,inherit);background:rgba(255,255,255,.9);color:#1f1a14;border-radius:8px;padding:1px 7px;white-space:nowrap}
 .plab.w{background:var(--brass);color:var(--brass-ink)}
+.plab.ai{background:#c0392b;color:#fff}
 .pseat.folded{opacity:.45}.pseat.out{opacity:.25}
 @media (orientation:landscape) and (max-height:540px){
   .ptable .pboard{top:53%;--bw:min(58px,11.5vh,12vw - 42px)}
@@ -4250,12 +4251,13 @@ const PokerUI = (() => {
       if (result && result.won[p] > 0) cls.push('win');
       if (s.shown && !s.folded && st.street === 'show') cls.push('shown');
       const cards = s.out ? '' : s.hand.map(c => (s.shown && !s.folded && st.street === 'show') ? face(c) : back()).join('');
-      const label = result && s.shown && !s.folded ? t.hands[P.catName(result.scores[p])] : actText(s.last);
+      const allIn = !result && s.allin && !s.folded && !s.out;
+      const label = result && s.shown && !s.folded ? t.hands[P.catName(result.scores[p])] : allIn ? `${t.allin} ${fmt(s.total)}` : actText(s.last);
       return `<div class="${cls.join(' ')}" data-p="${p}" style="left:${x}%;top:${y}%">
         <div class="pcards n${s.hand.length}">${cards}</div>
         <div class="pname"><b>${esc(nm(p))}</b>${st.dealer === p ? '<i class="pdealer">D</i>' : ''}</div>
         <div class="pstack">${s.out ? '—' : fmt(s.chips)}</div>
-        ${label ? `<div class="plab${result && result.won[p] > 0 ? ' w' : ''}">${esc(label)}${result && result.won[p] > 0 ? ' · +' + fmt(result.won[p]) : ''}</div>` : ''}
+        ${label ? `<div class="plab${result && result.won[p] > 0 ? ' w' : allIn ? ' ai' : ''}">${esc(label)}${result && result.won[p] > 0 ? ' · +' + fmt(result.won[p]) : ''}</div>` : ''}
       </div>`;
     }).join('');
     // me
@@ -4267,7 +4269,7 @@ const PokerUI = (() => {
       <div class="pmycards n${me.hand.length}">${me.hand.map((c, k) => `<button class="pmine${disc && disc.has(k) ? ' sel' : ''}" data-k="${k}">${face(c)}</button>`).join('')}</div>
       <div class="pmeinfo"><span class="pstack">${fmt(me.chips)}</span>${st.dealer === 0 ? '<i class="pdealer">D</i>' : ''}
         ${myScore !== null ? `<span class="phand">${t.hands[P.catName(myScore)]}</span>` : ''}
-        ${result && result.won[0] > 0 ? `<span class="plab w">+${fmt(result.won[0])}</span>` : (me.last && st.street !== 'show' ? `<span class="plab">${esc(actText(me.last))}</span>` : '')}</div></div>`;
+        ${result && result.won[0] > 0 ? `<span class="plab w">+${fmt(result.won[0])}</span>` : (me.allin && !me.folded && st.street !== 'show' ? `<span class="plab ai">${t.allin} ${fmt(me.total)}</span>` : me.last && st.street !== 'show' ? `<span class="plab">${esc(actText(me.last))}</span>` : '')}</div></div>`;
     renderAct();
   }
   function renderAct() {
@@ -12167,7 +12169,7 @@ function showSettings() {
     <h4>${t.deckH}</h4><div class="decks">${deckRow('h', pickH, 'hDeck')}</div>
     <h4>${t.deckF}</h4><div class="decks">${Object.keys(Cards.FR).map(k => `<button class="deck" data-fd="${k}" aria-pressed="${Cards.frDeck(S.fDeck) === k}"><span class="dk-cards">${['Hk', 'Sq', 'Dj'].map(c => `<span class="svgc">${Cards.frFace(c, k)}</span>`).join('')}</span><span class="dk-name"><b>${Cards.FR[k].name[S.lang]}</b></span></button>`).join('')}</div>
     ${Cards.FR[Cards.frDeck(S.fDeck)].backs.length > 1 ? `<div class="fbacks">${Cards.FR[Cards.frDeck(S.fDeck)].backs.map(c => `<button class="fback" data-fb="${c}" aria-pressed="${S.fBack === c}" aria-label="${c}">${Cards.frBack(S.fDeck, c)}</button>`).join('')}</div>` : ''}
-    <p class="muted credit">v142</p>
+    <p class="muted credit">v143</p>
     <div class="btns"><button class="pri" id="sx">${t.close}</button></div>`, v => {
     v.querySelector('#sx').onclick = () => { closeSheet(); if (G) renderAll(); else renderHome(); };
     const tkr = v.querySelector('#tkr');
@@ -12409,14 +12411,15 @@ function renderNetPoker() {
     if (result && result.won?.[p] > 0) cls.push('win');
     if (shown) cls.push('shown');
     const cards = s.out ? '' : s.hand.map(c => shown ? fr(c) : fr({ hidden: true })).join('');
-    const label = result && shown && result.scores?.[p] !== undefined ? t.hands[P.catName(result.scores[p])] : actText(s.last);
+    const allIn = !result && s.allin && !s.folded && !s.out;
+    const label = result && shown && result.scores?.[p] !== undefined ? t.hands[P.catName(result.scores[p])] : allIn ? `${t.allin} ${s.total}` : actText(s.last);
     const win = result && result.won?.[p] > 0;
-    return `<div class="${cls.join(' ')}" data-p="${p}" style="left:${x}%;top:${y}%"><div class="pcards n${s.hand.length}">${cards}</div><div class="pname"><b>${esc(name(p) || '')}</b>${G.dealer === p ? '<i class="pdealer">D</i>' : ''}</div><div class="pstack">${s.out ? '—' : s.chips}</div>${label ? `<div class="plab${win ? ' w' : ''}">${esc(label)}${win ? ' · +' + result.won[p] : ''}</div>` : ''}</div>`;
+    return `<div class="${cls.join(' ')}" data-p="${p}" style="left:${x}%;top:${y}%"><div class="pcards n${s.hand.length}">${cards}</div><div class="pname"><b>${esc(name(p) || '')}</b>${G.dealer === p ? '<i class="pdealer">D</i>' : ''}</div><div class="pstack">${s.out ? '—' : s.chips}</div>${label ? `<div class="plab${win ? ' w' : allIn ? ' ai' : ''}">${esc(label)}${win ? ' · +' + result.won[p] : ''}</div>` : ''}</div>`;
   }).join('');
   const me = G.seats[0], myWin = result && result.won?.[0] > 0;
   const myScore = me.hand.length && !me.hand[0].hidden && (G.variant === 'draw' || board.length) ? P.best(G, 0) : null;
   const meCls = ['pmeseat']; if (G.toAct === 0 && G.street !== 'show') meCls.push('turn'); if (myWin) meCls.push('win');
-  const info = `<div class="${meCls.join(' ')}"><div class="pmeinfo"><span class="pstack">${me.chips}</span>${G.dealer === 0 ? '<i class="pdealer">D</i>' : ''}${myScore !== null ? `<span class="phand">${t.hands[P.catName(myScore)]}</span>` : ''}${myWin ? `<span class="plab w">+${result.won[0]}</span>` : (me.last && G.street !== 'show' ? `<span class="plab">${esc(actText(me.last))}</span>` : '')}</div></div>`;
+  const info = `<div class="${meCls.join(' ')}"><div class="pmeinfo"><span class="pstack">${me.chips}</span>${G.dealer === 0 ? '<i class="pdealer">D</i>' : ''}${myScore !== null ? `<span class="phand">${t.hands[P.catName(myScore)]}</span>` : ''}${myWin ? `<span class="plab w">+${result.won[0]}</span>` : (me.allin && !me.folded && G.street !== 'show' ? `<span class="plab ai">${t.allin} ${me.total}</span>` : me.last && G.street !== 'show' ? `<span class="plab">${esc(actText(me.last))}</span>` : '')}</div></div>`;
   const wrap = document.createElement('div'); wrap.className = 'ptable';
   // card markup is generated locally; names are escaped
   wrap.innerHTML = `<div class="pfelt"></div><div class="pboard">${nb ? Array.from({ length: 5 }, (_, k) => board[k] ? `<div class="pslot${NET?.snap?.game === 'p' && NET.snap.hand === G.handNo && k >= NET.snap.board ? ' pnew' : ''}">${fr(board[k])}</div>` : '<div class="pslot empty"></div>').join('') : ''}</div><div class="ppot">${pot ? `<span class="pchip"></span>${pot}` : ''}</div><div>${seatHTML}</div><div class="net-pme">${info}</div>`;
